@@ -1,5 +1,6 @@
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { qbotConfig } from "../../config/qbot.js";
+import Logger from "../../core/Logger.js";
 import { ConfigurationError } from "../../lib/errors.js";
 
 let cachedModel: BaseChatModel | null = null;
@@ -22,6 +23,14 @@ export async function getChatModel(): Promise<BaseChatModel> {
   if (!apiKey) {
     throw new ConfigurationError("Qbot LLM API key is not configured");
   }
+
+  if (!model) {
+    throw new ConfigurationError(
+      "Qbot LLM model is not configured (set Qbot_LLM_MODEL)",
+    );
+  }
+
+  Logger.info("Qbot LLM resolved", { provider, model });
 
   if (provider === "openai") {
     const { ChatOpenAI } = await import("@langchain/openai");

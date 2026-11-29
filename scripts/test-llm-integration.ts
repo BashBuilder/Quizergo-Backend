@@ -7,7 +7,7 @@
  * Requires:
  *   Qbot_LLM_PROVIDER=openrouter
  *   Qbot_LLM_API_KEY=<your-openrouter-api-key>
- *   Qbot_LLM_MODEL=<model-name> (optional, defaults to gpt-4o)
+ *   Qbot_LLM_MODEL=<model-id from your provider> (required)
  */
 
 import "dotenv/config";
@@ -31,7 +31,7 @@ if (!qbotConfig.apiKey) {
   console.error("\n   For OpenRouter, add to .env:");
   console.error("   Qbot_LLM_PROVIDER=openrouter");
   console.error("   Qbot_LLM_API_KEY=your-openrouter-api-key");
-  console.error("   Qbot_LLM_MODEL=google/gemini-pro (or any OpenRouter model)");
+  console.error("   Qbot_LLM_MODEL=<model-id listed by your provider>");
   process.exit(1);
 }
 

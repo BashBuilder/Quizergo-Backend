@@ -50,7 +50,10 @@ const envSchema = z.object({
   // Qbot LLM Configuration
   Qbot_LLM_PROVIDER: z.enum(["openai", "anthropic", "openrouter", "deepseek"]).default("openai"),
   Qbot_LLM_API_KEY: z.string("Qbot_LLM_API_KEY is required").min(1),
-  Qbot_LLM_MODEL: z.string("Qbot_LLM_MODEL is required").min(1),
+  Qbot_LLM_MODEL: z
+    .string("Qbot_LLM_MODEL is required")
+    .trim()
+    .min(1, "Qbot_LLM_MODEL cannot be empty"),
   Qbot_LLM_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.7),
   Qbot_LLM_MAX_TOKENS: z.coerce.number().int().positive().default(4000),
   Qbot_LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(60000),

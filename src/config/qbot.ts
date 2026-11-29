@@ -10,7 +10,9 @@ function envInt(name: string, fallback: number): number {
 export const qbotConfig = {
   provider: process.env.Qbot_LLM_PROVIDER || "openai",
   apiKey: process.env.Qbot_LLM_API_KEY || "",
-  model: process.env.Qbot_LLM_MODEL || "gpt-4o",
+  // No default model: an unset value must fail loudly instead of silently
+  // switching provider/models behind the operator's back.
+  model: (process.env.Qbot_LLM_MODEL || "").trim(),
   temperature: Number.parseFloat(process.env.Qbot_LLM_TEMPERATURE || "0.7"),
   maxTokens: envInt("Qbot_LLM_MAX_TOKENS", 4000),
   timeoutMs: envInt("Qbot_LLM_TIMEOUT_MS", 60_000),

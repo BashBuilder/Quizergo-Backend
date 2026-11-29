@@ -69,7 +69,7 @@ if (import.meta.path === new URL(import.meta.url) && process.argv.includes("--st
       console.error("\n   For OpenRouter, add to .env:");
       console.error("   Qbot_LLM_PROVIDER=openrouter");
       console.error("   Qbot_LLM_API_KEY=your-openrouter-api-key");
-      console.error("   Qbot_LLM_MODEL=meta-llama/llama-3.1-8b-instruct");
+      console.error("   Qbot_LLM_MODEL=<model-id listed by your provider>");
       process.exit(1);
     }
 
