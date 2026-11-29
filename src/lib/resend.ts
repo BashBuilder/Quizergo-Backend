@@ -1,26 +1,26 @@
 import Logger from "../core/Logger.js";
 import { resend, RESEND_CONTACT_EMAIL } from "../config/resend.js";
 
-// const LOGO_URL = "https://quizergo.online/assets/icon.svg";
-const LOGO_URL = "assets/icon.svg";
+// Direct image URLs - use direct links, not gallery pages
+const LOGO_URL = "https://i.postimg.cc/hKP5LRJq/icon.jpg";
 const APP_URL = "https://quizergo.online";
 const SUPPORT_EMAIL = "contact@quizergo.online";
 
-// Design tokens
+// Orange theme (shadcn/ui orange)
 const COLORS = {
   brand: {
-    primary: "#2563eb", // Royal blue - trust, education
-    accent: "#f97316", // Orange - energy, action
-    dark: "#1e293b", // Slate 800 - professional, mature
-    muted: "#64748b", // Slate 500 - subtle, readable
-    light: "#f1f5f9", // Slate 100 - soft contrast
+    primary: "#f97316", // Orange 500 - main brand
+    dark: "#9a3412", // Orange 800 - headings
+    accent: "#fb923c", // Orange 400 - accents
+    muted: "#fb923c", // Orange 400 - muted text
+    light: "#fff7ed", // Orange 50 - light backgrounds
   },
   backgrounds: {
     primary: "#ffffff", // Clean white
-    secondary: "#f8fafc", // Slate 50 - subtle
-    accent: "#eff6ff", // Blue 50 - soft brand tint
+    secondary: "#fff7ed", // Orange 50 - subtle
+    accent: "#fff7ed", // Orange 50 - soft brand tint
   },
-  borders: "#e2e8f0", // Slate 200
+  borders: "#fed7aa", // Orange 200
 };
 
 /**
@@ -62,7 +62,7 @@ function emailLayout({
                 <tr>
                   <td align="center">
                     <div style="width:64px; height:64px; border-radius:50%; background-color:${COLORS.backgrounds.primary}; display:inline-flex; align-items:center; justify-content:center; margin-bottom:16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">
-                      <img src="${LOGO_URL}" width="36" height="36" alt="Quizergo" style="display:block; border:0;" />
+                      <img src="${LOGO_URL}" width="36" height="36" alt="Quizergo" style="display:block; border:0; width:36px; height:36px;" />
                     </div>
                   </td>
                 </tr>
@@ -107,6 +107,59 @@ function emailLayout({
 </html>`;
 }
 
+// Helper: Create avatar fallback with initials
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+// Helper: Render avatar (image or fallback)
+function renderAvatar(
+  avatarUrl: string | undefined,
+  name: string,
+  size = 40
+): string {
+  const initials = getInitials(name);
+  const bgColor = COLORS.brand.primary;
+  const textColor = "#ffffff";
+
+  if (avatarUrl && avatarUrl.startsWith("http")) {
+    return `
+      <img 
+        src="${avatarUrl}" 
+        alt="${name}" 
+        width="${size}" 
+        height="${size}" 
+        style="display:block; border:0; width:${size}px; height:${size}px; border-radius:50%; object-fit:cover;"
+      />
+    `;
+  }
+
+  return `
+    <div 
+      style="
+        width:${size}px; 
+        height:${size}px; 
+        border-radius:50%; 
+        background-color:${bgColor}; 
+        display:inline-flex; 
+        align-items:center; 
+        justify-content:center; 
+        color:${textColor}; 
+        font-weight:600; 
+        font-size:${Math.round(size * 0.35)}px;
+        font-family: 'Inter', sans-serif;
+      "
+    >
+      ${initials}
+    </div>
+  `;
+}
+
 // --- Welcome email ---------------------------------------------------------
 
 export const sendWelcomeEmail = async (email: string, name: string) => {
@@ -124,7 +177,7 @@ export const sendWelcomeEmail = async (email: string, name: string) => {
       </p>
     </div>
     
-    <a href="${APP_URL}" style="display:inline-block; padding:14px 28px; font-size:15px; font-weight:600; color:#ffffff; text-decoration:none; background-color:${COLORS.brand.primary}; border-radius:8px; transition: background-color 0.2s; font-family: 'Inter', sans-serif;">
+    <a href="${APP_URL}" style="display:inline-block; padding:14px 28px; font-size:15px; font-weight:600; color:#ffffff; text-decoration:none; background-color:${COLORS.brand.primary}; border-radius:8px; font-family: 'Inter', sans-serif;">
       Start practicing
     </a>
   `;
@@ -196,22 +249,43 @@ export const sendOTPEmail = async (email: string, otp: string) => {
   }
 };
 
+// --- Contact forward email ---------------------------------------------------------
+
 export const forwardContactEmail = async (
   email: string,
   subject: string,
   message: string,
+  senderName?: string,
+  avatarUrl?: string,
 ) => {
+  const displayName = senderName || email;
+  const initials = getInitials(displayName);
+  const avatarHtml = renderAvatar(avatarUrl, displayName, 48);
+
   const bodyHtml = `
     <div style="margin-bottom:24px;">
       <h1 style="margin:0 0 12px; font-size:20px; font-weight:600; color:${COLORS.brand.dark}; letter-spacing:-0.3px;">
         New contact message from Quizergo user
       </h1>
       
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+        <tr>
+          <td style="vertical-align:top; padding-right:16px;">
+            ${avatarHtml}
+          </td>
+          <td style="vertical-align:top;">
+            <p style="margin:0 0 4px; font-size:16px; font-weight:600; color:${COLORS.brand.dark};">
+              ${displayName}
+            </p>
+            <p style="margin:0; font-size:14px; color:${COLORS.brand.muted};">
+              ${email}
+            </p>
+          </td>
+        </tr>
+      </table>
+
       <div style="background-color:${COLORS.backgrounds.secondary}; border-left:4px solid ${COLORS.brand.primary}; border-radius:0 8px 8px 0; padding:16px 20px; margin-bottom:24px;">
-        <p style="margin:0 0 8px; font-size:14px; color:${COLORS.brand.muted}; font-weight:500;">
-          <span style="color:${COLORS.brand.dark};">${email}</span>
-        </p>
-        <p style="margin:0; font-size:15px; color:${COLORS.brand.dark}; white-space:pre-wrap;">
+        <p style="margin:0; font-size:15px; color:${COLORS.brand.dark}; white-space:pre-wrap; line-height:1.6;">
           ${message}
         </p>
       </div>
@@ -229,12 +303,63 @@ export const forwardContactEmail = async (
       to: RESEND_CONTACT_EMAIL,
       subject: `[Quizergo] ${subject}`,
       html: emailLayout({
-        previewText: `New contact message from ${email}`,
+        previewText: `New contact message from ${displayName} (${email})`,
         bodyHtml,
       }),
     });
   } catch (error) {
     Logger.error("Failed to send contact email", error);
     throw new Error("Failed to send contact email");
+  }
+};
+
+// --- Password reset email ---------------------------------------------------------
+
+export const sendPasswordResetEmail = async (email: string, name: string, otp: string) => {
+  const bodyHtml = `
+    <div style="margin-bottom:24px;">
+      <h1 style="margin:0 0 12px; font-size:24px; font-weight:700; color:${COLORS.brand.dark}; letter-spacing:-0.5px;">
+        Reset your password
+      </h1>
+      <p style="margin:0 0 24px; font-size:15px; color:${COLORS.brand.muted};">
+        You requested a password reset. Enter this code to set a new password. It expires in 10 minutes.
+      </p>
+
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+        <tr>
+          <td align="center">
+            <div style="background-color:#ffffff; border:2px solid ${COLORS.borders}; border-radius:12px; padding:28px; text-align:center; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
+              <span style="font-size:32px; font-weight:700; letter-spacing:8px; color:${COLORS.brand.dark}; font-family: 'Inter', sans-serif; font-variant-numeric: tabular-nums;">
+                ${otp}
+              </span>
+            </div>
+          </td>
+        </tr>
+      </table>
+
+      <p style="margin:0 0 16px; font-size:14px; color:${COLORS.brand.muted}; text-align:center;">
+        Didn't request this? You can safely ignore this email — your password won't change.
+      </p>
+
+      <p style="margin:0; font-size:14px; color:${COLORS.brand.muted};">
+        Best,<br />
+        <strong style="color:${COLORS.brand.dark};">The Quizergo Team</strong>
+      </p>
+    </div>
+  `;
+
+  try {
+    await resend.emails.send({
+      from: "Quizergo <contact@quizergo.online>",
+      to: email,
+      subject: "Reset your Quizergo password",
+      html: emailLayout({
+        previewText: `Your password reset code is ${otp}`,
+        bodyHtml,
+      }),
+    });
+  } catch (error) {
+    Logger.error("Failed to send password reset email", error);
+    throw new Error("Failed to send password reset email");
   }
 };

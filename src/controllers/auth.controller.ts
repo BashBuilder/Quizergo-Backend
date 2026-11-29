@@ -3,7 +3,9 @@ import { prisma } from "../config/prisma.js";
 import {
   decryptPassword,
   generateOtp,
+  generatePasswordResetOtp,
   hashPassword,
+  passwordResetOtpKey,
   verifyOtp,
 } from "../lib/utility.js";
 import eventEmitter from "../config/events.js";
@@ -19,7 +21,7 @@ import crypto from "node:crypto";
 import { saveUserToken } from "./keystore.controller.js";
 import { createTokens, validateToken, validateTokenData } from "../lib/jwt.js";
 import { environment, tokenInfo } from "../config/config.js";
-import { UserLogin, UserRegister, VerifyUser } from "../models/auth.model.js";
+import { UserLogin, UserRegister, VerifyUser, ResendOtp } from "../models/auth.model.js";
 import { KeyStatus } from "../generated/prisma/enums.js";
 
 export const registerUser = async (
@@ -225,9 +227,17 @@ export const forgotPassword = async (
     if (!user) {
       throw new BadRequestError("Email is not registered");
     }
-    await generateOtp(email, "auth");
+    const existingOtp = await redisClient.get(passwordResetOtpKey(email));
+    if (existingOtp) {
+      return res.status(200).json({
+        message: "Password reset OTP already sent to your email",
+        status: "otp_already_sent",
+      });
+    }
+    await generatePasswordResetOtp(email, user.firstName);
     res.status(200).json({
-      message: "Otp sent to your email, verify to reset password",
+      message: "Password reset code sent to your email",
+      status: "otp_sent",
     });
   } catch (error: any) {
     next(error);
@@ -245,7 +255,7 @@ export const resetPassword = async (
     if (!user) {
       throw new BadRequestError("Email is not registered");
     }
-    const isOtpValid = await verifyOtp(email, otp, "auth");
+    const isOtpValid = await verifyOtp(email, otp, "password-reset");
     if (!(isOtpValid.status === "verified")) {
       throw new BadRequestError(isOtpValid.message);
     }
@@ -334,12 +344,16 @@ export const resendOtp = async (
   next: NextFunction,
 ) => {
   try {
-    const { email } = req.body as { email: string };
+    const { email, purpose } = req.body as ResendOtp;
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       throw new ValidationError("User does not exist");
     }
-    await generateOtp(email, "auth", true);
+    if (purpose === "reset") {
+      await generatePasswordResetOtp(email, user.firstName, true);
+    } else {
+      await generateOtp(email, "auth", true);
+    }
     res.status(200).json({
       message: "OTP sent to your email",
     });

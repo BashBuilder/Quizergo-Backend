@@ -7,6 +7,7 @@ import redisClient from "../src/cache/index.js";
 vi.mock("../src/lib/resend.ts", () => ({
   sendWelcomeEmail: vi.fn().mockResolvedValue(undefined),
   sendOTPEmail: vi.fn().mockResolvedValue(undefined),
+  sendPasswordResetEmail: vi.fn().mockResolvedValue(undefined),
   forwardContactEmail: vi.fn().mockResolvedValue(undefined),
   resend: {
     emails: {

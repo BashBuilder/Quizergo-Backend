@@ -1,6 +1,6 @@
 import bcrypt from "bcrypt";
 import redisClient from "../cache/index.js";
-import { sendOTPEmail } from "./resend.js";
+import { sendOTPEmail, sendPasswordResetEmail } from "./resend.js";
 import jwt from "jsonwebtoken";
 import { randomBytes, createHash, randomInt } from "crypto";
 import "dotenv/config";
@@ -68,11 +68,68 @@ export const generateOtp = async (email: string, action: string, allowResend = f
   }
 };
 
+// Password reset OTP lives under its own key so it never collides with the signup OTP.
+export const passwordResetOtpKey = (email: string) => `otp:password-reset:${email}`;
+
+export const generatePasswordResetOtp = async (
+  email: string,
+  name: string,
+  allowResend = false,
+) => {
+  try {
+    const key = passwordResetOtpKey(email);
+    const existingOtpData = await redisClient.get(key);
+    if (existingOtpData) {
+      if (!allowResend) {
+        throw new TooManyRequestsError(
+          "Password reset OTP already sent. Please use the OTP in your email.",
+        );
+      }
+      // Check if existing OTP is in new JSON format with timestamp
+      let isExpired = false;
+      let hasValidTimestamp = false;
+      try {
+        const parsed = JSON.parse(existingOtpData);
+        if (typeof parsed === "object" && parsed !== null && "otp" in parsed && "createdAt" in parsed) {
+          const elapsed = Date.now() - (parsed as { createdAt: number }).createdAt;
+          isExpired = elapsed >= OTP_REGENERATION_COOLDOWN_MS;
+          hasValidTimestamp = true;
+        }
+      } catch {
+        // Legacy format (plain OTP string) - no timestamp
+      }
+      // If OTP within cooldown, reject
+      if (hasValidTimestamp && !isExpired) {
+        throw new TooManyRequestsError(
+          "OTP already sent. Please wait before requesting a new one.",
+        );
+      }
+      // Otherwise delete old and allow new
+      await redisClient.del(key);
+    }
+    const otp = randomInt(100000, 1000000).toString();
+    await redisClient.set(key, JSON.stringify({ otp, createdAt: Date.now() }), {
+      EX: 600,
+    });
+    await sendPasswordResetEmail(email, name, otp);
+    return otp;
+  } catch (error) {
+    throw error;
+  }
+};
+
 export const verifyOtp = async (email: string, otp: string, action: string) => {
   try {
     const key = `otp:${action}:${email}`;
     const storedOtpData = await redisClient.get(key);
     if (!storedOtpData) {
+      // Only the signup flow auto-sends a fresh OTP; other flows must ask for a resend.
+      if (action !== "auth") {
+        return {
+          message: "OTP expired. Please request a new one.",
+          status: "expired",
+        };
+      }
       await generateOtp(email, action);
       return {
         message: "OTP expired. A new OTP has been sent to your email.",
