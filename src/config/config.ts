@@ -15,7 +15,6 @@ export const tokenInfo = {
   algorithm: process.env.JWT_ALGORITHM || "",
 };
 
-// const db = environment === "test" ? TEST_DB : DB;
-
-// export const postresConnectionString = `postgresql://${USER}:${PASSWORD}@${HOST}:${PORT}/${db}`;
-export const postresConnectionString = process.env.DB_URL || "";
+// Tests wipe tables, so they must never point at the main database.
+export const postresConnectionString =
+  (environment === "test" ? process.env.TEST_DB_URL : process.env.DB_URL) || "";

@@ -6,6 +6,7 @@
   "scripts": {
     "test": "cross-env NODE_ENV=test vitest",
     "test:run": "cross-env NODE_ENV=test vitest --run",
+    "test:db:migrate": "cross-env NODE_ENV=test prisma migrate deploy",
     "dev": "tsx watch src/index.ts",
     "build": "prisma generate && tsc",
     "start": "node dist/index.js",

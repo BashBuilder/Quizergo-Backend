@@ -111,7 +111,10 @@ See `.env.example`. Never read, print, or commit `.env`. Code actually reads:
 `PORT`, `NODE_ENV`, `LOG_DIRECTORY`, `ACCESS_TOKEN_VALIDITY_SEC`,
 `REFRESH_TOKEN_VALIDITY_SEC`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_SECRET`,
 `JWT_ALGORITHM`, `DB_URL` (Postgres connection
-string), `REDIS_URL`, `RESEND_API_KEY`, `RESEND_CONTACT_EMAIL`, and the Qbot
+string), `TEST_DB_URL` (separate Postgres database used only when
+`NODE_ENV=test`; the test suite wipes it after each test), `REDIS_URL`,
+`TEST_REDIS_URL` (separate Redis used only when `NODE_ENV=test`; the test
+suite flushes its keys), `RESEND_API_KEY`, `RESEND_CONTACT_EMAIL`, and the Qbot
 settings (`Qbot_LLM_*`, `Qbot_MAX_HISTORY_MESSAGES`, `Qbot_SUMMARY_THRESHOLD`,
 `Qbot_RECENT_MESSAGES_KEEP`, `Qbot_RATE_LIMIT_*`).
 
@@ -324,7 +327,11 @@ Example: adding a `leaderboard` feature.
   `keyStore` and `user` tables after each test.
 - Tests are integration tests against a real Postgres and Redis (use a
   separate test DB; `NODE_ENV=test`). They need the services running
-  (`docker compose up postgres redis`).
+  (`docker compose up postgres redis`). When `NODE_ENV=test`, Prisma connects
+  to `TEST_DB_URL`, never `DB_URL`; `tests/setup.test.ts` also refuses to run
+  unless the connected database name contains `test`. Create that database,
+  then apply migrations to it with `pnpm test:db:migrate`. Redis likewise
+  connects to `TEST_REDIS_URL`, never `REDIS_URL`.
 - For every new endpoint cover: happy path, validation failure (400),
   auth failure (401/403), not found (404), and any rate-limit/ownership rule.
 - Mock external services (Resend) with `vi.mock`; never call real ones in tests.

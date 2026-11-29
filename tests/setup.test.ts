@@ -22,7 +22,18 @@ beforeAll(async () => {
   console.warn = vi.fn();
   console.debug = vi.fn();
   console.info = vi.fn();
-  
+
+  // Hard guard: these tests wipe tables, so refuse to run on the main database.
+  const [database] = await prisma.$queryRaw<{ name: string }[]>`
+    SELECT current_database() AS name
+  `;
+  if (!database || !/test/i.test(database.name)) {
+    throw new Error(
+      `Refusing to run tests against database "${database?.name ?? "unknown"}". ` +
+        "Set TEST_DB_URL in .env to a separate test database.",
+    );
+  }
+
   // Ensure Redis is connected for tests
   await connectRedis();
 });

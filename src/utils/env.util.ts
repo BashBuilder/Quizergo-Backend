@@ -38,7 +38,13 @@ const envSchema = z.object({
     .min(1, "JWT_ALGORITHM cannot be empty"),
 
   DB_URL: z.url("DB_URL must be a valid connection URL"),
+  // Required when NODE_ENV is test; checked by the refine below.
+  TEST_DB_URL: z.url("TEST_DB_URL must be a valid connection URL").optional(),
   REDIS_URL: z.url("REDIS_URL must be a valid connection URL"),
+  // Required when NODE_ENV is test; checked by the refine below.
+  TEST_REDIS_URL: z
+    .url("TEST_REDIS_URL must be a valid connection URL")
+    .optional(),
 
   RESEND_API_KEY: z
     .string("RESEND_API_KEY is required")
@@ -63,7 +69,15 @@ const envSchema = z.object({
   Qbot_RECENT_MESSAGES_KEEP: z.coerce.number().int().nonnegative().default(6),
   Qbot_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
   Qbot_RATE_LIMIT_WINDOW_SEC: z.coerce.number().int().positive().default(60),
-});
+}).refine(
+  (env) =>
+    env.NODE_ENV !== "test" || Boolean(env.TEST_DB_URL && env.TEST_REDIS_URL),
+  {
+    message:
+      "TEST_DB_URL and TEST_REDIS_URL are required when NODE_ENV is test",
+    path: ["TEST_DB_URL"],
+  },
+);
 
 export type Env = z.infer<typeof envSchema>;
 

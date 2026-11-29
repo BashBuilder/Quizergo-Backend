@@ -13,7 +13,9 @@ const watchedKeys = [
   "JWT_SECRET",
   "JWT_ALGORITHM",
   "DB_URL",
+  "TEST_DB_URL",
   "REDIS_URL",
+  "TEST_REDIS_URL",
   "RESEND_API_KEY",
   "RESEND_CONTACT_EMAIL",
 ] as const;
