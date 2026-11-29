@@ -63,6 +63,8 @@ export const RefreshTokenSchema = z.object({
 
 export const ResendOtpschema = z.object({
   email: z.email("Email not valid"),
+  // Optional so existing signup-verification callers keep working; "reset" targets the password-reset OTP.
+  purpose: z.enum(["verify", "reset"]).optional(),
 });
 
 export type ResendOtp = z.infer<typeof ResendOtpschema>;
