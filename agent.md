@@ -118,7 +118,10 @@ suite flushes its keys), `RESEND_API_KEY`, `RESEND_CONTACT_EMAIL`, the Google
 OAuth settings (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
 `GOOGLE_CALLBACK_URL`, `GOOGLE_SUCCESS_REDIRECT_URL`, all optional — the
 `/auth/google` routes return "Google OAuth is not configured" until they are
-set), and the Qbot settings (`Qbot_LLM_*`, `Qbot_MAX_HISTORY_MESSAGES`, `Qbot_SUMMARY_THRESHOLD`,
+set). The callback sets the auth cookies and redirects to
+`GOOGLE_SUCCESS_REDIRECT_URL?oauth=success&ticket=…`; the frontend then calls
+`POST /auth/google/exchange` with that ticket (two-minute, one-use) to receive
+the same `{ accessToken, refreshToken, user }` body as `/auth/login`, and the Qbot settings (`Qbot_LLM_*`, `Qbot_MAX_HISTORY_MESSAGES`, `Qbot_SUMMARY_THRESHOLD`,
 `Qbot_RECENT_MESSAGES_KEEP`, `Qbot_RATE_LIMIT_*`).
 
 > Note: every env var is validated at startup by the Zod schema in

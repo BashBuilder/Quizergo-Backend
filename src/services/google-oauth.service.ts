@@ -14,7 +14,6 @@ const AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
 const PROVIDER_TIMEOUT_MS = 10_000;
-// Redis holds the one-time CSRF state; a login round trip never needs longer.
 const STATE_TTL_SEC = 600;
 
 export interface GoogleProfile {
@@ -23,26 +22,27 @@ export interface GoogleProfile {
   lastName: string;
 }
 
-// Cheap, named checks so a bad value fails with the variable name, not a
-// redirect_uri_mismatch from Google. Values are never echoed (they can
-// carry query secrets).
 const assertAbsoluteUrl = (name: string, value: string) => {
-  if (/\s/.test(value)) {
+  if (!value) throw new ConfigurationError(`${name} is empty`);
+  // Remove possible carriage return or weird control characters that .trim() might miss
+  const sanitized = value.replace(/[\r\n\t\s]+$/, "").trim();
+  if (/\s/.test(sanitized)) {
     throw new ConfigurationError(
       `${name} contains whitespace or an inline comment; keep the value on one line`,
     );
   }
   let parsed: URL;
   try {
-    parsed = new URL(value);
+    parsed = new URL(sanitized);
   } catch {
     throw new ConfigurationError(
-      `${name} must be an absolute URL including http:// or https://`,
+      `${name} must be an absolute URL including http:// or https:// (got: ${JSON.stringify(sanitized)})`,
     );
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new ConfigurationError(`${name} must use http:// or https://`);
   }
+  return sanitized; // Return cleaned
 };
 
 const assertConfigured = () => {
@@ -52,8 +52,11 @@ const assertConfigured = () => {
     !googleOAuth.callbackUrl ||
     !googleOAuth.successRedirectUrl
   ) {
-    throw new ConfigurationError("Google OAuth is not configured");
+    throw new ConfigurationError(
+      `Google OAuth is not configured: cid=${!!googleOAuth.clientId}, cs=${!!googleOAuth.clientSecret}, cb=${!!googleOAuth.callbackUrl}, sr=${!!googleOAuth.successRedirectUrl}`,
+    );
   }
+  // Store cleaned values in a temp object if needed, or just re-validate
   assertAbsoluteUrl("GOOGLE_CALLBACK_URL", googleOAuth.callbackUrl);
   assertAbsoluteUrl(
     "GOOGLE_SUCCESS_REDIRECT_URL",
@@ -76,7 +79,6 @@ export const buildGoogleAuthUrl = async (): Promise<string> => {
   return `${AUTHORIZE_URL}?${params.toString()}`;
 };
 
-// One use only, so a replayed callback is rejected.
 export const consumeOAuthState = async (state: string): Promise<boolean> => {
   const stored = await redisClient.getDel(`oauth:state:${state}`);
   return stored !== null;
@@ -136,8 +138,6 @@ export const fetchGoogleProfile = async (
   }
 };
 
-// Google verifies ownership of the email, so matching on it links safely.
-// No schema change: OAuth users get a random unguessable password they never see.
 export const findOrCreateGoogleUser = async (profile: GoogleProfile) => {
   const existing = await prisma.user.findUnique({
     where: { email: profile.email },

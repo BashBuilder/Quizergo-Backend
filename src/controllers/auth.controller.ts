@@ -27,6 +27,7 @@ import {
   VerifyUser,
   ResendOtp,
   GoogleCallbackQuery,
+  GoogleExchange,
 } from "../models/auth.model.js";
 import { KeyStatus } from "../generated/prisma/enums.js";
 import {
@@ -38,9 +39,14 @@ import {
 import Logger from "../core/Logger.js";
 
 // Browser-facing OAuth flow: land the user back on the frontend, never on JSON.
-const oauthRedirectUrl = (status: "success" | "failed") => {
+// The ticket is the only way the frontend can see the tokens: the cookies are
+// httpOnly and the access token is a bearer token, not a cookie session.
+const OAUTH_TICKET_TTL_SEC = 120;
+
+const oauthRedirectUrl = (status: "success" | "failed", ticket?: string) => {
   const url = new URL(googleOAuth.successRedirectUrl);
   url.searchParams.set("oauth", status);
+  if (ticket) url.searchParams.set("ticket", ticket);
   return url.toString();
 };
 
@@ -252,7 +258,20 @@ export const googleAuthCallback = async (
     const tokens = await createTokens(user, accessTokenKey, refreshTokenKey);
 
     setAuthCookies(res, tokens);
-    res.redirect(302, oauthRedirectUrl("success"));
+
+    const ticket = crypto.randomBytes(32).toString("hex");
+    const { password: _password, ...publicUser } = user;
+    await redisClient.set(
+      `oauth:ticket:${ticket}`,
+      JSON.stringify({
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        user: publicUser,
+      }),
+      { EX: OAUTH_TICKET_TTL_SEC },
+    );
+
+    res.redirect(302, oauthRedirectUrl("success", ticket));
     if (created) {
       eventEmitter.emit("user.created", {
         email: user.email,
@@ -269,6 +288,34 @@ export const googleAuthCallback = async (
     } catch {
       next(handleFunctionError(error));
     }
+  }
+};
+
+export const googleExchange = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { ticket } = req.body as GoogleExchange;
+    // One use only: a replayed exchange finds nothing.
+    const stored = await redisClient.getDel(`oauth:ticket:${ticket}`);
+    if (!stored) {
+      throw new ValidationError("Sign-in link expired. Please start again.");
+    }
+
+    const session = JSON.parse(stored) as {
+      accessToken: string;
+      refreshToken: string;
+      user: unknown;
+    };
+
+    res.status(200).json({
+      message: "User logged in successfully",
+      ...session,
+    });
+  } catch (error) {
+    next(handleFunctionError(error));
   }
 };
 

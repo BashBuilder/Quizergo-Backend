@@ -78,4 +78,12 @@ export const googleCallbackSchema = z.object({
 
 export type GoogleCallbackQuery = z.infer<typeof googleCallbackSchema>;
 
+// The browser cannot read the httpOnly cookie the callback sets, so it trades
+// a short-lived one-time ticket for the same token pair a password login gets.
+export const googleExchangeSchema = z.object({
+  ticket: z.string("Ticket is required").min(1, "Ticket is required"),
+});
+
+export type GoogleExchange = z.infer<typeof googleExchangeSchema>;
+
 export type UserResetPassword = z.infer<typeof userResetPasswordSchema>;

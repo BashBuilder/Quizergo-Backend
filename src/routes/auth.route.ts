@@ -10,6 +10,7 @@ import {
   userResetPasswordSchema,
   ResendOtpschema,
   googleCallbackSchema,
+  googleExchangeSchema,
 } from "../models/auth.model.js";
 import requireAuth from "../middleware/auth.middleware.js";
 
@@ -46,6 +47,14 @@ authRoutes
     throttleNetwork("google-oauth-callback", 10, 60),
     validateRequest(googleCallbackSchema, ValidationSource.QUERY),
     authController.googleAuthCallback,
+  );
+
+authRoutes
+  .route("/google/exchange")
+  .post(
+    throttleNetwork("google-oauth-exchange", 10, 60),
+    validateRequest(googleExchangeSchema, ValidationSource.BODY),
+    authController.googleExchange,
   );
 
 authRoutes.route("/me").get(requireAuth, authController.getCurrentUser);
