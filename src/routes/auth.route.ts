@@ -9,6 +9,7 @@ import {
   verifyUserSchema,
   userResetPasswordSchema,
   ResendOtpschema,
+  googleCallbackSchema,
 } from "../models/auth.model.js";
 import requireAuth from "../middleware/auth.middleware.js";
 
@@ -34,6 +35,17 @@ authRoutes
     throttleNetwork("login", 5, 3600),
     validateRequest(userLoginSchema, ValidationSource.BODY),
     authController.loginUser,
+  );
+
+authRoutes
+  .route("/google")
+  .get(throttleNetwork("google-oauth", 10, 60), authController.googleAuth);
+authRoutes
+  .route("/google/callback")
+  .get(
+    throttleNetwork("google-oauth-callback", 10, 60),
+    validateRequest(googleCallbackSchema, ValidationSource.QUERY),
+    authController.googleAuthCallback,
   );
 
 authRoutes.route("/me").get(requireAuth, authController.getCurrentUser);

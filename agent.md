@@ -114,8 +114,11 @@ See `.env.example`. Never read, print, or commit `.env`. Code actually reads:
 string), `TEST_DB_URL` (separate Postgres database used only when
 `NODE_ENV=test`; the test suite wipes it after each test), `REDIS_URL`,
 `TEST_REDIS_URL` (separate Redis used only when `NODE_ENV=test`; the test
-suite flushes its keys), `RESEND_API_KEY`, `RESEND_CONTACT_EMAIL`, and the Qbot
-settings (`Qbot_LLM_*`, `Qbot_MAX_HISTORY_MESSAGES`, `Qbot_SUMMARY_THRESHOLD`,
+suite flushes its keys), `RESEND_API_KEY`, `RESEND_CONTACT_EMAIL`, the Google
+OAuth settings (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+`GOOGLE_CALLBACK_URL`, `GOOGLE_SUCCESS_REDIRECT_URL`, all optional — the
+`/auth/google` routes return "Google OAuth is not configured" until they are
+set), and the Qbot settings (`Qbot_LLM_*`, `Qbot_MAX_HISTORY_MESSAGES`, `Qbot_SUMMARY_THRESHOLD`,
 `Qbot_RECENT_MESSAGES_KEEP`, `Qbot_RATE_LIMIT_*`).
 
 > Note: every env var is validated at startup by the Zod schema in

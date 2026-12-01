@@ -53,6 +53,13 @@ const envSchema = z.object({
     "RESEND_CONTACT_EMAIL must be a valid email address",
   ),
 
+  // Google OAuth. Optional: the routes refuse to start the flow when unset.
+  // Format is checked when the flow runs, so a bad value cannot block startup.
+  GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().trim().min(1).optional(),
+  GOOGLE_CALLBACK_URL: z.string().trim().min(1).optional(),
+  GOOGLE_SUCCESS_REDIRECT_URL: z.string().trim().min(1).optional(),
+
   // Qbot LLM Configuration
   Qbot_LLM_PROVIDER: z.enum(["openai", "anthropic", "openrouter", "deepseek"]).default("openai"),
   Qbot_LLM_API_KEY: z.string("Qbot_LLM_API_KEY is required").min(1),

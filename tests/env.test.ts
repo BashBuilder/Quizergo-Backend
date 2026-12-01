@@ -18,6 +18,10 @@ const watchedKeys = [
   "TEST_REDIS_URL",
   "RESEND_API_KEY",
   "RESEND_CONTACT_EMAIL",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "GOOGLE_CALLBACK_URL",
+  "GOOGLE_SUCCESS_REDIRECT_URL",
 ] as const;
 
 const originalEnv = new Map<string, string | undefined>(
@@ -51,8 +55,14 @@ describe("handleEnv", () => {
     );
   });
 
-  it("does not leak env values in the error message", async () => {
-    const secret = process.env.JWT_SECRET;
+  it("does not reject Google OAuth URLs at startup", async () => {
+    process.env.GOOGLE_CALLBACK_URL = "not-a-url";
+    process.env.GOOGLE_SUCCESS_REDIRECT_URL = "also-not-a-url";
+
+    await expect(handleEnv()).resolves.toBeUndefined();
+  });
+
+  it("does not leak env values in the error message", async () => {    const secret = process.env.JWT_SECRET;
     process.env.PORT = "not-a-number";
 
     try {

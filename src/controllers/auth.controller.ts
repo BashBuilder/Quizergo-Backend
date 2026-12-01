@@ -20,9 +20,48 @@ import {
 import crypto from "node:crypto";
 import { saveUserToken } from "./keystore.controller.js";
 import { createTokens, validateToken, validateTokenData } from "../lib/jwt.js";
-import { environment, tokenInfo } from "../config/config.js";
-import { UserLogin, UserRegister, VerifyUser, ResendOtp } from "../models/auth.model.js";
+import { environment, googleOAuth, tokenInfo } from "../config/config.js";
+import {
+  UserLogin,
+  UserRegister,
+  VerifyUser,
+  ResendOtp,
+  GoogleCallbackQuery,
+} from "../models/auth.model.js";
 import { KeyStatus } from "../generated/prisma/enums.js";
+import {
+  buildGoogleAuthUrl,
+  consumeOAuthState,
+  fetchGoogleProfile,
+  findOrCreateGoogleUser,
+} from "../services/google-oauth.service.js";
+import Logger from "../core/Logger.js";
+
+// Browser-facing OAuth flow: land the user back on the frontend, never on JSON.
+const oauthRedirectUrl = (status: "success" | "failed") => {
+  const url = new URL(googleOAuth.successRedirectUrl);
+  url.searchParams.set("oauth", status);
+  return url.toString();
+};
+
+const setAuthCookies = (
+  res: Response,
+  tokens: { accessToken: string; refreshToken: string },
+) => {
+  res
+    .cookie("accessToken", tokens.accessToken, {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: environment === "production",
+      maxAge: 24 * 60 * 60 * 1000,
+    })
+    .cookie("refreshToken", tokens.refreshToken, {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: environment === "production",
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+};
 
 export const registerUser = async (
   req: Request,
@@ -170,6 +209,66 @@ export const loginUser = async (
       });
   } catch (error) {
     next(handleFunctionError(error));
+  }
+};
+
+export const googleAuth = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const url = await buildGoogleAuthUrl();
+    res.redirect(302, url);
+  } catch (error) {
+    next(handleFunctionError(error));
+  }
+};
+
+export const googleAuthCallback = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { code, state, error: oauthError } = req.query as GoogleCallbackQuery;
+    if (oauthError || !code || !state) {
+      return res.redirect(302, oauthRedirectUrl("failed"));
+    }
+    if (!(await consumeOAuthState(state))) {
+      Logger.warn("Google OAuth callback rejected: invalid or expired state");
+      return res.redirect(302, oauthRedirectUrl("failed"));
+    }
+
+    const profile = await fetchGoogleProfile(code);
+    const { user, created } = await findOrCreateGoogleUser(profile);
+
+    const keys = await redisClient.keys(`refresh:${user.id}:*`);
+    if (keys.length > 0) await redisClient.del(keys);
+
+    const accessTokenKey = crypto.randomBytes(64).toString("hex");
+    const refreshTokenKey = crypto.randomBytes(64).toString("hex");
+    await saveUserToken(user, accessTokenKey, refreshTokenKey);
+    const tokens = await createTokens(user, accessTokenKey, refreshTokenKey);
+
+    setAuthCookies(res, tokens);
+    res.redirect(302, oauthRedirectUrl("success"));
+    if (created) {
+      eventEmitter.emit("user.created", {
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      });
+    }
+  } catch (error) {
+    Logger.error(
+      `Google OAuth callback failed: ${error instanceof Error ? error.message : "unknown error"}`,
+    );
+    try {
+      res.redirect(302, oauthRedirectUrl("failed"));
+    } catch {
+      next(handleFunctionError(error));
+    }
   }
 };
 

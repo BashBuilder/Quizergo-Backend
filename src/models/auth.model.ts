@@ -69,4 +69,13 @@ export const ResendOtpschema = z.object({
 
 export type ResendOtp = z.infer<typeof ResendOtpschema>;
 
+// Google redirects back with code+state, or error when the user declines.
+export const googleCallbackSchema = z.object({
+  code: z.string().min(1).optional(),
+  state: z.string().min(1).optional(),
+  error: z.string().optional(),
+});
+
+export type GoogleCallbackQuery = z.infer<typeof googleCallbackSchema>;
+
 export type UserResetPassword = z.infer<typeof userResetPasswordSchema>;
