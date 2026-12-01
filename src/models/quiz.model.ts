@@ -9,7 +9,9 @@ export const createSessionModel = z.object({
     .min(1, "At least one question is required"),
   duration: z.coerce
     .number("Duration is required")
-    .min(1, "Duration is required"),
+    .min(0, "Duration cannot be negative"),
+  topic: z.string("Topic must be type string").min(1).optional(),
+  year: z.string("Year must be type string").min(1).optional(),
 });
 
 export type CreateSessionType = z.infer<typeof createSessionModel>;

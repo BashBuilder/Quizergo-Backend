@@ -2,7 +2,7 @@ import { Router } from "express";
 import requireAuth from "../middleware/auth.middleware.js";
 import * as questionController from "../controllers/questions.controller.js";
 import validateRequest, { ValidationSource } from "../helper/validator.js";
-import { questionQuerySchema } from "../models/subject.model.js";
+import { questionQuerySchema, subjectOnlyQuerySchema } from "../models/subject.model.js";
 import z from "zod";
 
 const questionRoutes: Router = Router();
@@ -15,6 +15,22 @@ questionRoutes
     requireAuth,
     validateRequest(questionQuerySchema, ValidationSource.QUERY),
     questionController.getQuestionsBySubject,
+  );
+
+questionRoutes
+  .route("/topics")
+  .get(
+    requireAuth,
+    validateRequest(subjectOnlyQuerySchema, ValidationSource.QUERY),
+    questionController.getTopicsBySubject,
+  );
+
+questionRoutes
+  .route("/years")
+  .get(
+    requireAuth,
+    validateRequest(subjectOnlyQuerySchema, ValidationSource.QUERY),
+    questionController.getYearsBySubject,
   );
 
 const gradeScoreSchema = z.object({

@@ -17,10 +17,14 @@ export class QuizSessionService {
       subjects: string[];
       questionCount: number;
       duration?: number;
+      topic?: string | undefined;
+      year?: string | undefined;
     },
   ) {
     const sessionId = uuidv4();
-    const SESSION_TTL = config.duration ? (config.duration + 5) * 60 : 60 * 60;
+    // Timed sittings get a grace window past the deadline. Untimed sittings keep
+    // the paper in Redis for a full study session; syncs never extend it.
+    const SESSION_TTL = config.duration ? (config.duration + 5) * 60 : 6 * 60 * 60;
     const allQuestions: QuizQuestionsType[] = [];
     const sanitizedQuestions: Array<{
       subject: string;
@@ -31,6 +35,8 @@ export class QuizSessionService {
       const res = await this.dbService.getQuestionsBySubject(
         subject,
         config.questionCount,
+        config.topic,
+        config.year,
       );
       const questions = res.data;
 

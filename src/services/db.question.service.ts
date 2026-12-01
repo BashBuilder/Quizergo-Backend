@@ -59,21 +59,34 @@ export class DbQuestionService {
     }
   }
 
-  async getQuestionsBySubject(subject: string, limit: number = 10) {
+  async getQuestionsBySubject(
+    subject: string,
+    limit: number = 10,
+    topic?: string,
+    year?: string,
+  ) {
     try {
       const name = subject.toLowerCase();
 
-      const where = { subject: name };
+      const where: Record<string, unknown> = { subject: name };
+      if (topic) where.topic = topic;
+      if (year) where.examYear = year;
+
       const total = await prisma.question.count({ where });
       if (total === 0) {
+        const scope = topic
+          ? `topic "${topic}"`
+          : year
+            ? `year "${year}"`
+            : "questions";
         throw new ValidationError(
-          `Subject "${subject}" has no questions available`,
+          `Subject "${subject}" has no ${scope} available`,
         );
       }
 
       // Random window so repeat sessions do not always get the same questions.
       const skip =
-        total > limit ? Math.floor(Math.random() * (total - limit)) : 0;
+        total > limit ? Math.floor(Math.random() * (total - limit + 1)) : 0;
       const questions = await prisma.question.findMany({
         where,
         skip,
@@ -95,6 +108,68 @@ export class DbQuestionService {
       return { questions, subject: name };
     } catch (error) {
       handleFunctionError(error, "counting questions in database");
+    }
+  }
+
+  async getTopicsBySubject(subject: string) {
+    try {
+      const name = subject.toLowerCase();
+
+      const total = await prisma.question.count({
+        where: { subject: name },
+      });
+      if (total === 0) {
+        throw new ValidationError(
+          `Subject "${subject}" has no questions available`,
+        );
+      }
+
+      const rows = await prisma.question.groupBy({
+        by: ["topic"],
+        where: { subject: name },
+        _count: { _all: true },
+      });
+
+      return rows
+        .filter((row) => row.topic !== null && row.topic !== "")
+        .map(({ topic, _count }) => ({
+          topic: topic!,
+          count: _count._all,
+        }))
+        .sort((a, b) => b.count - a.count);
+    } catch (error) {
+      handleFunctionError(error, "fetching topics from database");
+    }
+  }
+
+  async getYearsBySubject(subject: string) {
+    try {
+      const name = subject.toLowerCase();
+
+      const total = await prisma.question.count({
+        where: { subject: name },
+      });
+      if (total === 0) {
+        throw new ValidationError(
+          `Subject "${subject}" has no questions available`,
+        );
+      }
+
+      const rows = await prisma.question.groupBy({
+        by: ["examYear"],
+        where: { subject: name },
+        _count: { _all: true },
+      });
+
+      return rows
+        .filter((row) => row.examYear !== null && row.examYear !== "")
+        .map(({ examYear, _count }) => ({
+          year: examYear!,
+          count: _count._all,
+        }))
+        .sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0));
+    } catch (error) {
+      handleFunctionError(error, "fetching years from database");
     }
   }
 }

@@ -23,7 +23,7 @@ export const getQuestionsBySubject = async (
   next: NextFunction,
 ) => {
   try {
-    const { subject: subjectQuery, limit } = req.query;
+    const { subject: subjectQuery, limit, topic, year } = req.query;
     const subjectValue =
       typeof subjectQuery === "string"
         ? subjectQuery
@@ -35,11 +35,18 @@ export const getQuestionsBySubject = async (
       return res.status(400).json({ message: "Subject is required" });
     }
 
+    const topicValue =
+      typeof topic === "string" ? topic : undefined;
+    const yearValue =
+      typeof year === "string" ? year : undefined;
+
     const user = req.user;
     const dbService = new DbQuestionService();
     const questions = await dbService.getQuestionsBySubject(
       subjectValue,
       limit ? Number(limit) : undefined,
+      topicValue,
+      yearValue,
     );
 
     eventEmitter.emit("quiz.started", { user, subject: subjectValue });
@@ -47,6 +54,60 @@ export const getQuestionsBySubject = async (
     res.status(200).json({ questions });
     eventEmitter.emit("question.fetched", questions);
   } catch (error: any) {
+    next(error);
+  }
+};
+
+export const getTopicsBySubject = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { subject: subjectQuery } = req.query;
+    const subjectValue =
+      typeof subjectQuery === "string"
+        ? subjectQuery
+        : Array.isArray(subjectQuery) && typeof subjectQuery[0] === "string"
+          ? subjectQuery[0]
+          : undefined;
+
+    if (!subjectValue) {
+      return res.status(400).json({ message: "Subject is required" });
+    }
+
+    const dbService = new DbQuestionService();
+    const topics = await dbService.getTopicsBySubject(subjectValue);
+
+    res.status(200).json({ subject: subjectValue.toLowerCase(), topics });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getYearsBySubject = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { subject: subjectQuery } = req.query;
+    const subjectValue =
+      typeof subjectQuery === "string"
+        ? subjectQuery
+        : Array.isArray(subjectQuery) && typeof subjectQuery[0] === "string"
+          ? subjectQuery[0]
+          : undefined;
+
+    if (!subjectValue) {
+      return res.status(400).json({ message: "Subject is required" });
+    }
+
+    const dbService = new DbQuestionService();
+    const years = await dbService.getYearsBySubject(subjectValue);
+
+    res.status(200).json({ subject: subjectValue.toLowerCase(), years });
+  } catch (error) {
     next(error);
   }
 };

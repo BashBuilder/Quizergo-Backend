@@ -19,12 +19,15 @@ export const createSession = async (
 ) => {
   try {
     const user = req.user!;
-    const { subjects, questionCount, duration } = req.body as CreateSessionType;
+    const { subjects, questionCount, duration, topic, year } =
+      req.body as CreateSessionType;
 
     const session = await sessionService.createSession(user.id, {
       subjects,
       questionCount,
       duration,
+      topic,
+      year,
     });
 
     eventEmitter.emit("quiz.started", {

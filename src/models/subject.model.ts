@@ -12,4 +12,13 @@ export const questionQuerySchema = z.object({
     z.array(z.string("Subject must be type string")),
   ]),
   limit: z.coerce.number("Question must be type number").optional(),
+  topic: z.string("Topic must be type string").optional(),
+  year: z.string("Year must be type string").optional(),
+});
+
+export const subjectOnlyQuerySchema = z.object({
+  subject: z.union([
+    z.string("Subject must be type string"),
+    z.array(z.string("Subject must be type string")),
+  ]),
 });
