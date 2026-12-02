@@ -18,20 +18,23 @@ export const createSession = async (
   next: NextFunction,
 ) => {
   try {
-    const user = req.user!;
+    const user = req.user;
     const { subjects, questionCount, duration, topic, year } =
       req.body as CreateSessionType;
 
-    const session = await sessionService.createSession(user.id, {
-      subjects,
-      questionCount,
-      duration,
-      topic,
-      year,
-    });
+    const session = await sessionService.createSession(
+      user?.id,
+      {
+        subjects,
+        questionCount,
+        duration,
+        topic,
+        year,
+      },
+    );
 
     eventEmitter.emit("quiz.started", {
-      userId: user.id,
+      userId: user?.id,
       subjects,
       sessionId: session.sessionId,
     });
@@ -47,13 +50,13 @@ export const syncAnswers = async (
   next: NextFunction,
 ) => {
   try {
-    const user = req.user!;
+    const user = req.user;
     const { sessionId } = req.params as SessionValidationType;
     const { answers } = req.body as AnswerType;
 
     const result = await sessionService.syncAnswers(
       sessionId as string,
-      user.id,
+      user?.id,
       answers,
     );
     res.status(200).json({ message: "Answers synced", ...result });
@@ -68,22 +71,25 @@ export const submitSession = async (
   next: NextFunction,
 ) => {
   try {
-    const user = req.user!;
+    const user = req.user;
     const { sessionId } = req.params as SessionValidationType;
     const { answers } = req.body as AnswerType;
 
     const result = await sessionService.gradeSession(
       sessionId,
-      user.id,
+      user?.id,
       answers,
     );
 
-    progressService
-      .saveResult(user.id, result)
-      .catch((err) => Logger.error("Failed to persist quiz result:", err));
+    // Only save to database if user is logged in
+    if (user?.id) {
+      progressService
+        .saveResult(user.id, result)
+        .catch((err) => Logger.error("Failed to persist quiz result:", err));
+    }
 
     eventEmitter.emit("quiz.submitted", {
-      userId: user.id,
+      userId: user?.id,
       sessionId,
       score: result.score,
     });

@@ -23,12 +23,11 @@ export interface GoogleProfile {
 }
 
 const assertAbsoluteUrl = (name: string, value: string) => {
-  if (!value) throw new ConfigurationError(`${name} is empty`);
-  // Remove possible carriage return or weird control characters that .trim() might miss
-  const sanitized = value.replace(/[\r\n\t\s]+$/, "").trim();
+  const sanitized = value.trim();
+  if (!sanitized) throw new ConfigurationError(`${name} is empty`);
   if (/\s/.test(sanitized)) {
     throw new ConfigurationError(
-      `${name} contains whitespace or an inline comment; keep the value on one line`,
+      `${name} contains whitespace; keep the value on one line (got: ${JSON.stringify(sanitized)})`,
     );
   }
   let parsed: URL;
@@ -42,7 +41,7 @@ const assertAbsoluteUrl = (name: string, value: string) => {
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new ConfigurationError(`${name} must use http:// or https://`);
   }
-  return sanitized; // Return cleaned
+  return sanitized;
 };
 
 const assertConfigured = () => {

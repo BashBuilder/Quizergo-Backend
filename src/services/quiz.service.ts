@@ -12,7 +12,7 @@ export class QuizSessionService {
   }
 
   async createSession(
-    userId: string,
+    userId: string | undefined,
     config: {
       subjects: string[];
       questionCount: number;
@@ -88,10 +88,16 @@ export class QuizSessionService {
     await redisClient.del(`session:${sessionId}`);
   }
 
-  async syncAnswers(sessionId: string, userId: string, answers: AnswersType[]) {
+  async syncAnswers(
+    sessionId: string,
+    userId: string | undefined,
+    answers: AnswersType[],
+  ) {
     const session = await this.getSession(sessionId);
     if (!session) throw new NotFoundError("Session not found or expired");
-    if (session.userId !== userId) throw new ValidationError("Unauthorized");
+    // If user is logged in, enforce ownership
+    if (userId && session.userId && session.userId !== userId)
+      throw new ValidationError("Unauthorized");
     if (session.submitted)
       throw new ValidationError("Session already submitted");
 
@@ -123,12 +129,13 @@ export class QuizSessionService {
 
   async gradeSession(
     sessionId: string,
-    userId: string,
+    userId: string | undefined,
     finalAnswers: AnswersType[] | null,
   ): Promise<QuizResultReturnType> {
     const session = await this.getSession(sessionId);
     if (!session) throw new NotFoundError("Session not found or expired");
-    if (session.userId !== userId)
+    // If user is logged in, enforce ownership
+    if (userId && session.userId && session.userId !== userId)
       throw new ValidationError("Unauthorized submission");
     if (session.submitted) throw new ValidationError("Already submitted");
 

@@ -1,4 +1,26 @@
 import "dotenv/config";
+import fs from "node:fs";
+import dotenv from "dotenv";
+
+// dotenv does not override variables already exported in the shell. In
+// development `.env` is the source of truth for Google OAuth, so a stale
+// exported value cannot shadow it and block the redirect.
+if (process.env.NODE_ENV !== "production") {
+  try {
+    const fileEnv = dotenv.parse(fs.readFileSync(".env"));
+    for (const key of [
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET",
+      "GOOGLE_CALLBACK_URL",
+      "GOOGLE_SUCCESS_REDIRECT_URL",
+    ] as const) {
+      const value = fileEnv[key];
+      if (value) process.env[key] = value;
+    }
+  } catch {
+    // No .env file: keep the process environment.
+  }
+}
 
 export const logDirectory = process.env.LOG_DIRECTORY || "logs";
 export const environment = process.env.NODE_ENV || "development";
@@ -15,20 +37,25 @@ export const tokenInfo = {
   algorithm: process.env.JWT_ALGORITHM || "",
 };
 
+// A raw URL cannot contain whitespace, so trim one and drop a trailing
+// inline comment such as `http://host/callback # dev`.
+const cleanUrlEnv = (value: string | undefined) =>
+  (value || "").trim().replace(/\s+(?:#|\/\/).*$/, "").trim();
+
 // Getters so a value changed at runtime (tests) is picked up.
 export const googleOAuth = {
   get clientId() {
-    return ((process.env.GOOGLE_CLIENT_ID || "").trim());
+    return (process.env.GOOGLE_CLIENT_ID || "").trim();
   },
   get clientSecret() {
-    return ((process.env.GOOGLE_CLIENT_SECRET || "").trim());
+    return (process.env.GOOGLE_CLIENT_SECRET || "").trim();
   },
   get callbackUrl() {
-    return ((process.env.GOOGLE_CALLBACK_URL || "").trim());
+    return cleanUrlEnv(process.env.GOOGLE_CALLBACK_URL);
   },
   // Frontend page the browser returns to after the Google round trip.
   get successRedirectUrl() {
-    return ((process.env.GOOGLE_SUCCESS_REDIRECT_URL || "").trim());
+    return cleanUrlEnv(process.env.GOOGLE_SUCCESS_REDIRECT_URL);
   },
 };
 

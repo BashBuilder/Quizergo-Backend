@@ -11,7 +11,7 @@ import {
 } from "../controllers/qbot.controller.js";
 import requireAuth from "../middleware/auth.middleware.js";
 import validateRequest, { ValidationSource } from "../helper/validator.js";
-import { throttleUserAction } from "../lib/middleware.js";
+import { throttleNetwork } from "../lib/middleware.js";
 import { qbotConfig } from "../config/qbot.js";
 import {
   sendMessageModel,
@@ -24,32 +24,34 @@ import {
 
 const qbotRoutes: Router = Router();
 
-// All Qbot routes require authentication.
-qbotRoutes.use(requireAuth);
-
-const messageRateLimiter = throttleUserAction(
+// Message endpoints are available to both authenticated and guest users
+// Use network-level throttling (by IP) for guest users
+const guestMessageRateLimiter = throttleNetwork(
   "qbot:message",
   qbotConfig.rateLimit.maxRequests,
   qbotConfig.rateLimit.windowSec,
 );
 
-// Send message (streaming)
+// Send message (streaming) - open to guests
 qbotRoutes.post(
   "/message",
-  messageRateLimiter,
+  guestMessageRateLimiter,
   validateRequest(sendMessageModel, ValidationSource.BODY),
   sendMessage,
 );
 
-// Send message (non-streaming)
+// Send message (non-streaming) - open to guests
 qbotRoutes.post(
   "/message/non-streaming",
-  messageRateLimiter,
+  guestMessageRateLimiter,
   validateRequest(sendMessageModel, ValidationSource.BODY),
   sendMessageNonStreaming,
 );
 
-// Conversation management
+// All other routes require authentication
+qbotRoutes.use(requireAuth);
+
+// Conversation management (requires auth)
 qbotRoutes.post(
   "/conversations",
   validateRequest(createConversationModel, ValidationSource.BODY),

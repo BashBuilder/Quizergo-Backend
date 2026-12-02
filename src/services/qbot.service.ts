@@ -6,6 +6,16 @@ import { InternalServerError, NotFoundError } from "../lib/errors.js";
 import { QbotGraph, type QbotGraphInput } from "./qbot/graph.js";
 import { getChatModel } from "./qbot/llm.js";
 import { QbotMemoryService } from "./qbot/memory.js";
+import crypto from "node:crypto";
+
+export interface GuestQbotMessage {
+  id: string;
+  conversationId: string;
+  role: "user" | "assistant";
+  content: string;
+  reasoning: string | null;
+  createdAt: string;
+}
 
 export interface QbotMessage {
   id: string;
@@ -255,7 +265,7 @@ export class QbotService {
 
   async *streamMessage(
     conversationId: string | undefined,
-    userId: string,
+    userId: string | null,
     content: string,
   ): AsyncGenerator<QbotStreamEvent> {
     const { graph, memory } = await this.ensureInitialized();
@@ -286,34 +296,54 @@ export class QbotService {
       throw new InternalServerError("Qbot returned an empty response");
     }
 
-    const assistantMessage = await this.saveMessage(
-      conversation.id,
-      "assistant",
-      complete.content,
-      complete.reasoning || null,
-    );
+    // Only persist messages for authenticated users
+    if (userId) {
+      const assistantMessage = await this.saveMessage(
+        conversation.id,
+        "assistant",
+        complete.content,
+        complete.reasoning || null,
+      );
 
-    // Summarisation runs in the background so it never delays the answer.
-    // Failures are logged inside the memory service and retried on the next turn.
-    void memory.maybeSummarize(conversation.id, userId);
+      // Summarisation runs in the background so it never delays the answer.
+      // Failures are logged inside the memory service and retried on the next turn.
+      void memory.maybeSummarize(conversation.id, userId);
 
-    yield {
-      type: "complete",
-      conversationId: conversation.id,
-      messageId: assistantMessage.id,
-      content: assistantMessage.content,
-      reasoning: assistantMessage.reasoning ?? "",
-    };
+      yield {
+        type: "complete",
+        conversationId: conversation.id,
+        messageId: assistantMessage.id,
+        content: assistantMessage.content,
+        reasoning: assistantMessage.reasoning ?? "",
+      };
+    } else {
+      const guestAssistantMessage: GuestQbotMessage = {
+        id: crypto.randomUUID(),
+        conversationId: conversation.id,
+        role: "assistant",
+        content: complete.content,
+        reasoning: complete.reasoning || null,
+        createdAt: new Date().toISOString(),
+      };
+
+      yield {
+        type: "complete",
+        conversationId: conversation.id,
+        messageId: guestAssistantMessage.id,
+        content: complete.content,
+        reasoning: complete.reasoning ?? "",
+      };
+    }
   }
 
   async sendMessage(
     conversationId: string | undefined,
-    userId: string,
+    userId: string | null,
     content: string,
   ): Promise<{
     conversationId: string;
-    userMessage: QbotMessage;
-    assistantMessage: QbotMessage;
+    userMessage: QbotMessage | GuestQbotMessage;
+    assistantMessage: QbotMessage | GuestQbotMessage;
   }> {
     const { graph, memory } = await this.ensureInitialized();
     const { conversation, userMessage } = await this.prepareMessage(
@@ -329,53 +359,142 @@ export class QbotService {
       throw new InternalServerError("Qbot returned an empty response");
     }
 
-    const assistantMessage = await this.saveMessage(
-      conversation.id,
-      "assistant",
-      result.content,
-      result.reasoning || null,
-    );
+    // Only persist messages for authenticated users
+    if (userId) {
+      const assistantMessage = await this.saveMessage(
+        conversation.id,
+        "assistant",
+        result.content,
+        result.reasoning || null,
+      );
 
-    // See streamMessage: the answer should not wait for summary generation.
-    void memory.maybeSummarize(conversation.id, userId);
+      // See streamMessage: the answer should not wait for summary generation.
+      void memory.maybeSummarize(conversation.id, userId);
 
-    return {
-      conversationId: conversation.id,
-      userMessage,
-      assistantMessage,
-    };
+      return {
+        conversationId: conversation.id,
+        userMessage,
+        assistantMessage,
+      };
+    } else {
+      const guestAssistantMessage: GuestQbotMessage = {
+        id: crypto.randomUUID(),
+        conversationId: conversation.id,
+        role: "assistant",
+        content: result.content,
+        reasoning: result.reasoning || null,
+        createdAt: new Date().toISOString(),
+      };
+
+      return {
+        conversationId: conversation.id,
+        userMessage,
+        assistantMessage: guestAssistantMessage,
+      };
+    }
   }
 
   private async prepareMessage(
     conversationId: string | undefined,
-    userId: string,
+    userId: string | null,
     content: string,
+    persist: boolean = true,
   ): Promise<{
     conversation: ConversationRow;
-    userMessage: QbotMessage;
+    userMessage: QbotMessage | GuestQbotMessage;
   }> {
-    const conversation = conversationId
-      ? await this.requireConversation(conversationId, userId)
-      : await prisma.conversation.create({
-          data: {
-            userId,
+    if (conversationId) {
+      if (userId) {
+        const conversation = await this.requireConversation(conversationId, userId);
+
+        const userMessage = await this.saveMessage(
+          conversation.id,
+          "user",
+          content,
+        );
+
+        return { conversation, userMessage };
+      } else {
+        // Guest: we don't have conversations in DB, so create a local session ID
+        const localConversationId = conversationId;
+
+        const userMessage: GuestQbotMessage = {
+          id: crypto.randomUUID(),
+          conversationId: localConversationId,
+          role: "user",
+          content,
+          reasoning: null,
+          createdAt: new Date().toISOString(),
+        };
+
+        return {
+          conversation: {
+            id: localConversationId,
+            userId: "",
             title: content.trim().slice(0, 60) || "New Conversation",
-          },
-        });
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          } as ConversationRow,
+          userMessage,
+        };
+      }
+    }
 
-    const userMessage = await this.saveMessage(
-      conversation.id,
-      "user",
-      content,
-    );
+    if (userId) {
+      const conversation = await prisma.conversation.create({
+        data: {
+          userId,
+          title: content.trim().slice(0, 60) || "New Conversation",
+        },
+      });
 
-    return { conversation, userMessage };
+      const userMessage = await this.saveMessage(
+        conversation.id,
+        "user",
+        content,
+      );
+
+      return { conversation, userMessage };
+    } else {
+      const localConversationId = crypto.randomUUID();
+
+      const userMessage: GuestQbotMessage = {
+        id: crypto.randomUUID(),
+        conversationId: localConversationId,
+        role: "user",
+        content,
+        reasoning: null,
+        createdAt: new Date().toISOString(),
+      };
+
+      return {
+        conversation: {
+          id: localConversationId,
+          userId: "",
+          title: content.trim().slice(0, 60) || "New Conversation",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        } as ConversationRow,
+        userMessage,
+      };
+    }
   }
 
   private async buildGraphInput(
     conversationId: string,
-    userId: string,
+    userId: string | null,
   ): Promise<QbotGraphInput> {
+    // For guest users, we don't have conversation history or summaries,
+    // so just return an empty context
+    if (!userId) {
+      return {
+        conversationId,
+        summary: "",
+        messages: [],
+        subject: "",
+      };
+    }
+
     const { memory } = await this.ensureInitialized();
     const context = await memory.buildContext(conversationId, userId);
 

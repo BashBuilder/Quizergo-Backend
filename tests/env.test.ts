@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { handleEnv } from "../src/utils/env.util.js";
+import { googleOAuth } from "../src/config/config.js";
 import { ConfigurationError } from "../src/lib/errors.js";
 
 const watchedKeys = [
@@ -60,6 +61,20 @@ describe("handleEnv", () => {
     process.env.GOOGLE_SUCCESS_REDIRECT_URL = "also-not-a-url";
 
     await expect(handleEnv()).resolves.toBeUndefined();
+  });
+
+  it("drops a trailing comment and whitespace from Google URLs", () => {
+    process.env.GOOGLE_CALLBACK_URL =
+      "http://localhost:4000/api/v1/auth/google/callback # local";
+    process.env.GOOGLE_SUCCESS_REDIRECT_URL =
+      "http://localhost:3000/dashboard // frontend";
+
+    expect(googleOAuth.callbackUrl).toBe(
+      "http://localhost:4000/api/v1/auth/google/callback",
+    );
+    expect(googleOAuth.successRedirectUrl).toBe(
+      "http://localhost:3000/dashboard",
+    );
   });
 
   it("does not leak env values in the error message", async () => {    const secret = process.env.JWT_SECRET;

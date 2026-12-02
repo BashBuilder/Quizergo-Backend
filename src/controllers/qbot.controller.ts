@@ -46,13 +46,13 @@ export const sendMessage = async (
   res: Response,
   next: NextFunction,
 ) => {
-  const user = req.user!;
+  const userId = req.user?.id ?? null;
   const { message, conversationId } = req.body;
 
   try {
     const stream: AsyncGenerator<QbotStreamEvent> = qbotService.streamMessage(
       conversationId,
-      user.id,
+      userId,
       message,
     );
 
@@ -84,7 +84,7 @@ export const sendMessage = async (
     if (!res.writableEnded && !res.destroyed) res.end();
   } catch (error) {
     Logger.error("Qbot message failed", {
-      userId: user.id,
+      userId,
       conversationId,
       error: loggableError(error),
     });
@@ -113,13 +113,13 @@ export const sendMessageNonStreaming = async (
   res: Response,
   next: NextFunction,
 ) => {
-  const user = req.user!;
+  const userId = req.user?.id ?? null;
   const { message, conversationId } = req.body;
 
   try {
     const result = await qbotService.sendMessage(
       conversationId,
-      user.id,
+      userId,
       message,
     );
 
@@ -133,7 +133,7 @@ export const sendMessageNonStreaming = async (
     });
   } catch (error) {
     Logger.error("Qbot non-streaming message failed", {
-      userId: user.id,
+      userId,
       conversationId,
       error: loggableError(error),
     });
