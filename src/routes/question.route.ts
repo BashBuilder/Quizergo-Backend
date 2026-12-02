@@ -20,7 +20,6 @@ questionRoutes
 questionRoutes
   .route("/topics")
   .get(
-    requireAuth,
     validateRequest(subjectOnlyQuerySchema, ValidationSource.QUERY),
     questionController.getTopicsBySubject,
   );
@@ -28,7 +27,6 @@ questionRoutes
 questionRoutes
   .route("/years")
   .get(
-    requireAuth,
     validateRequest(subjectOnlyQuerySchema, ValidationSource.QUERY),
     questionController.getYearsBySubject,
   );
