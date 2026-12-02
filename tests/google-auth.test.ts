@@ -52,7 +52,8 @@ describe("Google OAuth", () => {
     }
   });
 
-  it("rejects a callback with an unknown state", async () => {    const res = await request(app)
+  it("rejects a callback with an unknown state", async () => {
+    const res = await request(app)
       .get(`/${version}/auth/google/callback`)
       .query({ code: "abc", state: "not-issued" });
 
@@ -77,7 +78,9 @@ describe("Google OAuth", () => {
       .query({ code: "good-code", state: "good-state" });
 
     expect(res.status).toBe(302);
-    expect(res.headers.location).toBe(`${redirectUrl}?oauth=success`);
+    const location = new URL(res.headers.location);
+    expect(location.searchParams.get("oauth")).toBe("success");
+    expect(location.searchParams.get("ticket")).toBeTruthy();
     const cookies = res.headers["set-cookie"] as unknown as string[];
     expect(cookies.some((cookie) => cookie.startsWith("accessToken="))).toBe(
       true,
@@ -116,5 +119,14 @@ describe("Google OAuth", () => {
     expect(
       await prisma.user.findUnique({ where: { email: "unverified@test.dev" } }),
     ).toBeNull();
+  });
+
+  it("redirects to failed when Google returns an OAuth error", async () => {
+    const res = await request(app)
+      .get(`/${version}/auth/google/callback`)
+      .query({ error: "access_denied", state: "somestate" });
+
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(`${redirectUrl}?oauth=failed`);
   });
 });
