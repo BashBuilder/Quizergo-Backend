@@ -54,4 +54,44 @@ requireAuth.use(
   }),
 );
 
+// Attaches req.user when a valid access token is present, but never rejects.
+// Used by routes that serve both guests and signed-in users, so signed-in
+// requests keep their conversations and history.
+export const optionalAuth = asyncHandler(
+  async (req: Request, res: Response, next: NextFunction) => {
+    // Browsers may rely on the httpOnly cookie; API clients use the header.
+    const accessToken =
+      req.headers.authorization?.split(" ")[1] ?? req.cookies?.accessToken;
+    if (!accessToken) return next();
+
+    try {
+      const payload = await validateToken(accessToken, tokenInfo.secret);
+      validateTokenData(payload);
+
+      const user = await prisma.user.findUnique({
+        where: { id: payload.sub },
+      });
+      const keyStore = user
+        ? await prisma.keyStore.findUnique({
+            where: {
+              client: payload.sub,
+              primaryKey: payload.prm,
+              status: KeyStatus.ACTIVE,
+            },
+          })
+        : null;
+
+      if (user && keyStore) {
+        req.accessToken = accessToken;
+        req.user = user;
+        req.keyStore = keyStore;
+      }
+    } catch {
+      // Invalid or expired token: continue as a guest.
+    }
+
+    next();
+  },
+);
+
 export default requireAuth;

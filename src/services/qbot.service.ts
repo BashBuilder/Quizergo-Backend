@@ -281,7 +281,7 @@ export class QbotService {
       messageId: userMessage.id,
     };
 
-    const input = await this.buildGraphInput(conversation.id, userId);
+    const input = await this.buildGraphInput(conversation.id, userId, content);
     let complete: { content: string; reasoning: string } | null = null;
 
     for await (const chunk of graph.stream(input)) {
@@ -352,7 +352,7 @@ export class QbotService {
       content,
     );
 
-    const input = await this.buildGraphInput(conversation.id, userId);
+    const input = await this.buildGraphInput(conversation.id, userId, content);
     const result = await graph.invoke(input);
 
     if (!result.content.trim()) {
@@ -483,14 +483,15 @@ export class QbotService {
   private async buildGraphInput(
     conversationId: string,
     userId: string | null,
+    content: string,
   ): Promise<QbotGraphInput> {
-    // For guest users, we don't have conversation history or summaries,
-    // so just return an empty context
+    // Guests have no persisted history, so the current message is the whole
+    // context. Without it the model would answer with no question at all.
     if (!userId) {
       return {
         conversationId,
         summary: "",
-        messages: [],
+        messages: [new HumanMessage(content)],
         subject: "",
       };
     }

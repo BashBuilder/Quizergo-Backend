@@ -9,7 +9,7 @@ import {
   updateConversation,
   deleteConversation,
 } from "../controllers/qbot.controller.js";
-import requireAuth from "../middleware/auth.middleware.js";
+import requireAuth, { optionalAuth } from "../middleware/auth.middleware.js";
 import validateRequest, { ValidationSource } from "../helper/validator.js";
 import { throttleNetwork } from "../lib/middleware.js";
 import { qbotConfig } from "../config/qbot.js";
@@ -36,6 +36,7 @@ const guestMessageRateLimiter = throttleNetwork(
 qbotRoutes.post(
   "/message",
   guestMessageRateLimiter,
+  optionalAuth,
   validateRequest(sendMessageModel, ValidationSource.BODY),
   sendMessage,
 );
@@ -44,6 +45,7 @@ qbotRoutes.post(
 qbotRoutes.post(
   "/message/non-streaming",
   guestMessageRateLimiter,
+  optionalAuth,
   validateRequest(sendMessageModel, ValidationSource.BODY),
   sendMessageNonStreaming,
 );

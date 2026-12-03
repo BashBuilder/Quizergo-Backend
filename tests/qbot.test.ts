@@ -166,6 +166,59 @@ describe("Qbot conversation API", () => {
     expect(res.body.messageId).toBeDefined();
   });
 
+  it("sends a guest's message to the model without auth", async () => {
+    const res = await request(app)
+      .post(`/${version}/qbot/message/non-streaming`)
+      .send({ message: "Guest question" })
+      .expect(200);
+
+    expect(res.body.conversationId).toBeDefined();
+    expect(res.body.content).toContain("You asked: Guest question");
+    expect(await prisma.message.count()).toBe(0);
+  });
+
+  it("saves a signed-in conversation and continues it later with full history", async () => {
+    const first = await request(app)
+      .post(`/${version}/qbot/message/non-streaming`)
+      .set("Authorization", `Bearer ${authToken}`)
+      .send({ message: "First question" })
+      .expect(200);
+
+    const conversationId = first.body.conversationId as string;
+    streamCalls.length = 0;
+
+    await request(app)
+      .post(`/${version}/qbot/message`)
+      .set("Authorization", `Bearer ${authToken}`)
+      .send({ message: "Second question", conversationId })
+      .expect(200);
+
+    // The model must see the earlier turn, not just the new message.
+    const secondPrompt = streamCalls[0] as Array<{ content: unknown }>;
+    const promptText = secondPrompt.map((m) => String(m.content)).join("\n");
+    expect(promptText).toContain("First question");
+    expect(promptText).toContain("Second question");
+
+    const history = await request(app)
+      .get(`/${version}/qbot/conversations/${conversationId}/messages`)
+      .set("Authorization", `Bearer ${authToken}`)
+      .expect(200);
+
+    expect(history.body.total).toBe(4);
+    expect(history.body.messages[0].content).toBe("First question");
+
+    const list = await request(app)
+      .get(`/${version}/qbot/conversations`)
+      .set("Authorization", `Bearer ${authToken}`)
+      .expect(200);
+
+    expect(
+      list.body.conversations.some(
+        (item: { id: string }) => item.id === conversationId,
+      ),
+    ).toBe(true);
+  });
+
   it("lists conversations with their latest message", async () => {
     const conversation = await createConversation("Conversation 1");
     await createConversation("Conversation 2");
