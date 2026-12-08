@@ -42,27 +42,3 @@ export const updateConversationModel = z.object({
 });
 
 export type UpdateConversationType = z.infer<typeof updateConversationModel>;
-
-// Response types
-export const messageResponseModel = z.object({
-  id: z.string(),
-  conversationId: z.string(),
-  role: z.enum(["user", "assistant"]),
-  content: z.string(),
-  reasoning: z.string().nullable(),
-  createdAt: z.string(),
-});
-
-export type MessageResponseType = z.infer<typeof messageResponseModel>;
-
-export const conversationResponseModel = z.object({
-  id: z.string(),
-  userId: z.string(),
-  title: z.string().nullable(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  messageCount: z.number().int().nonnegative().optional(),
-  lastMessage: messageResponseModel.optional(),
-});
-
-export type ConversationResponseType = z.infer<typeof conversationResponseModel>;

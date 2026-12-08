@@ -1,6 +1,10 @@
 import { prisma } from "../config/prisma.js";
 import { subjectImages } from "../lib/constants.js";
-import { handleFunctionError, ValidationError } from "../lib/errors.js";
+import {
+  BadRequestError,
+  handleFunctionError,
+  ValidationError,
+} from "../lib/errors.js";
 
 function formatSubjectName(slug: string) {
   return slug.replace(/\b\w/g, (char) => char.toUpperCase());
@@ -91,6 +95,21 @@ export class DbQuestionService {
         where,
         skip,
         take: limit,
+        select: {
+          id: true,
+          question: true,
+          options: true,
+          section: true,
+          image: true,
+          answer: true,
+          solution: true,
+          examType: true,
+          examYear: true,
+          questionNub: true,
+          hasPassage: true,
+          category: true,
+          topic: true,
+        },
       });
 
       return { subject: name, status: 200, data: questions.map(toDbQuestion) };
@@ -99,36 +118,20 @@ export class DbQuestionService {
     }
   }
 
-  async getSubjectCount(subject: string) {
-    try {
-      const name = subject.toLowerCase();
-      const questions = await prisma.question.count({
-        where: { subject: name },
-      });
-      return { questions, subject: name };
-    } catch (error) {
-      handleFunctionError(error, "counting questions in database");
-    }
-  }
-
   async getTopicsBySubject(subject: string) {
     try {
       const name = subject.toLowerCase();
-
-      const total = await prisma.question.count({
-        where: { subject: name },
-      });
-      if (total === 0) {
-        throw new ValidationError(
-          `Subject "${subject}" has no questions available`,
-        );
-      }
 
       const rows = await prisma.question.groupBy({
         by: ["topic"],
         where: { subject: name },
         _count: { _all: true },
       });
+      if (rows.length === 0) {
+        throw new ValidationError(
+          `Subject "${subject}" has no questions available`,
+        );
+      }
 
       return rows
         .filter((row) => row.topic !== null && row.topic !== "")
@@ -146,20 +149,16 @@ export class DbQuestionService {
     try {
       const name = subject.toLowerCase();
 
-      const total = await prisma.question.count({
-        where: { subject: name },
-      });
-      if (total === 0) {
-        throw new ValidationError(
-          `Subject "${subject}" has no questions available`,
-        );
-      }
-
       const rows = await prisma.question.groupBy({
         by: ["examYear"],
         where: { subject: name },
         _count: { _all: true },
       });
+      if (rows.length === 0) {
+        throw new ValidationError(
+          `Subject "${subject}" has no questions available`,
+        );
+      }
 
       return rows
         .filter((row) => row.examYear !== null && row.examYear !== "")
@@ -170,6 +169,51 @@ export class DbQuestionService {
         .sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0));
     } catch (error) {
       handleFunctionError(error, "fetching years from database");
+    }
+  }
+
+  async gradeAnswers(subject: string, answers: Record<string, string>) {
+    try {
+      const questionIds = Object.keys(answers);
+      if (questionIds.length === 0) {
+        throw new BadRequestError("At least one answer is required");
+      }
+
+      const questions = await prisma.question.findMany({
+        where: {
+          id: { in: questionIds },
+          subject: subject.toLowerCase(),
+        },
+        select: { id: true, answer: true },
+      });
+
+      if (questions.length === 0) {
+        throw new BadRequestError("No matching questions found for grading");
+      }
+
+      const correctAnswers = new Map(questions.map((q) => [q.id, q.answer]));
+
+      let score = 0;
+      const breakdown = questionIds.map((qid) => {
+        const userAnswer = answers[qid]?.toLowerCase().trim();
+        const correctAnswer = correctAnswers.get(qid)?.toLowerCase().trim();
+        const isCorrect = userAnswer === correctAnswer;
+        if (isCorrect) score++;
+        return {
+          questionId: qid,
+          userAnswer,
+          correctAnswer,
+          isCorrect,
+        };
+      });
+
+      return {
+        score,
+        total: questionIds.length,
+        breakdown,
+      };
+    } catch (error) {
+      handleFunctionError(error, "grading answers");
     }
   }
 }

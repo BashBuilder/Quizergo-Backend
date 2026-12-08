@@ -81,7 +81,7 @@ When generating or populating questions for any subject, follow these requiremen
 | Cache / state | Redis (`redis` v5 client): sessions, OTPs, throttling, caching |
 | Email         | Resend (`src/lib/resend.ts`, HTML templates inline)            |
 | Auth          | JWT (access + refresh) backed by a `KeyStore` row per user     |
-| Logging       | Winston + daily rotate file (`core/Logger.ts`)                 |
+| Logging       | Winston + daily rotate file (`src/core/Logger.ts`)             |
 | Tests         | Vitest + Supertest                                             |
 
 ## 3. Commands
@@ -136,19 +136,19 @@ the same `{ accessToken, refreshToken, user }` body as `/auth/login`, and the Qb
 src/
   index.ts            # process entry: listen + SIGINT shutdown
   app.ts              # builds the Express app, wires middleware/routes/error handler
-  config/             # env-derived config + client singletons (prisma, redis, axios, resend, events)
+  config/             # env-derived config (config, qbot) + client singletons (prisma, axios, resend, events)
+  core/               # Logger.ts (Winston + daily rotate file)
   routes/             # URL -> middleware chain -> controller. One file per resource.
   controllers/        # HTTP layer: read req, call service, shape res, emit events
   services/           # business logic (classes or functions). No Express types here.
   models/             # Zod schemas + inferred types for request validation
-  middleware/         # auth (JWT), api-key, permission middlewares
+  middleware/         # auth (JWT), api-key, permission, throttle, error middlewares
   helper/             # validator.ts (validateRequest), asyncHandle.ts
-  lib/                # errors.ts, jwt.ts, utility.ts (OTP/password), resend.ts, constants.ts, middleware.ts (throttle + errorHandler)
+  lib/                # errors.ts, jwt.ts, utility.ts (OTP/password), resend.ts, constants.ts
   cache/              # redis client + connect/disconnect
   utils/              # small shared utils (headers enum, env check)
   __types__/          # global/ambient types (Express.Request augmentation, quiz types)
   generated/prisma/   # GENERATED — never edit, never commit
-core/Logger.ts        # Winston logger (also compiled copies exist in src/core; see Known issues)
 prisma/               # schema.prisma, migrations/, seed.ts
 tests/                # vitest + supertest integration tests
 ```

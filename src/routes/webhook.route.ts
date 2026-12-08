@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { resend } from "../config/resend.js";
 import { forwardContactEmail } from "../lib/resend.js";
+import Logger from "../core/Logger.js";
 
 export const webhookRoutes: Router = Router();
 
@@ -21,6 +22,6 @@ webhookRoutes.post("/resend", async (req, res) => {
 
     await forwardContactEmail(senderEmail, data?.subject || "", data?.text || "", senderName, avatarUrl);
   } catch (error) {
-    throw error;
+    Logger.error("Failed to process Resend webhook", error);
   }
 });

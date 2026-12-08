@@ -7,6 +7,4 @@ node_modules
 graphify-out/
 
 graphify-out/*
-logs/*.log
-logs/*.log.gz
-logs/.*-audit.json
+logs/

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import * as authController from "../controllers/auth.controller.js";
-import { throttleNetwork } from "../lib/middleware.js";
+import { throttleNetwork } from "../middleware/throttle.middleware.js";
 import validateRequest, { ValidationSource } from "../helper/validator.js";
 import {
   userForgotPasswordSchema,
@@ -8,6 +8,7 @@ import {
   userRegisterSchema,
   verifyUserSchema,
   userResetPasswordSchema,
+  RefreshTokenSchema,
   ResendOtpschema,
   googleCallbackSchema,
   googleExchangeSchema,
@@ -78,7 +79,11 @@ authRoutes
 
 authRoutes
   .route("/refresh")
-  .post(throttleNetwork("refresh", 5, 3600), authController.refreshToken);
+  .post(
+    throttleNetwork("refresh", 5, 3600),
+    validateRequest(RefreshTokenSchema, ValidationSource.BODY),
+    authController.refreshToken,
+  );
 
 authRoutes
   .route("/resend-otp")

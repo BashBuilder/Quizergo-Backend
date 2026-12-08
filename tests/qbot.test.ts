@@ -10,7 +10,7 @@ import { QbotMemoryService } from "../src/services/qbot/memory.js";
 import { qbotService } from "../src/services/qbot.service.js";
 import redisClient from "../src/cache/index.js";
 import { createTokens } from "../src/lib/jwt.js";
-import { saveUserToken } from "../src/controllers/keystore.controller.js";
+import { saveUserToken } from "../src/services/auth.service.js";
 
 const { fakeModel, streamCalls } = vi.hoisted(() => {
   const streamCalls: unknown[][] = [];

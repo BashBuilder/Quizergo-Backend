@@ -1,5 +1,5 @@
 import { createClient, RedisClientType } from "redis";
-import { redisConfig } from "../config/redis.js";
+import { redisUrl as configuredRedisUrl } from "../config/config.js";
 import Logger from "../core/Logger.js";
 
 let redisClient: RedisClientType | null = null;
@@ -7,7 +7,7 @@ let redisUrl: string | null = null;
 
 function createClientInstance(): RedisClientType {
   if (!redisUrl) {
-    redisUrl = redisConfig.url;
+    redisUrl = configuredRedisUrl;
     if (!redisUrl) {
       throw new Error("REDIS_URL or TEST_REDIS_URL must be set in environment");
     }
@@ -63,10 +63,6 @@ export async function pingRedis(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-export function getClient(): RedisClientType {
-  return getRedisClient();
 }
 
 export default getRedisClient();

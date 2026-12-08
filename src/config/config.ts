@@ -24,6 +24,7 @@ if (process.env.NODE_ENV !== "production") {
 
 export const logDirectory = process.env.LOG_DIRECTORY || "logs";
 export const environment = process.env.NODE_ENV || "development";
+export const port = parseInt(process.env.PORT || "", 10) || 4000;
 
 // token
 export const tokenInfo = {
@@ -60,5 +61,11 @@ export const googleOAuth = {
 };
 
 // Tests wipe tables, so they must never point at the main database.
-export const postresConnectionString =
+export const postgresConnectionString =
   (environment === "test" ? process.env.TEST_DB_URL : process.env.DB_URL) || "";
+
+// Tests flush keys, so they must never point at the main Redis instance.
+export const redisUrl =
+  (environment === "test"
+    ? process.env.TEST_REDIS_URL
+    : process.env.REDIS_URL) || "";

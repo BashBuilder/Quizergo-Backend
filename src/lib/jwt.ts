@@ -32,28 +32,14 @@ export async function encodeToken(
   secret: string,
 ): Promise<string> {
   if (!secret) throw new InternalServerError("Token secret not defined");
-  try {
-    return new Promise((resolve, reject) => {
-      jwt.sign(payload, secret, (err, token) => {
-        if (err) reject(new InternalServerError("Token generation failed"));
-        resolve(token as string);
-      });
+  return new Promise((resolve, reject) => {
+    jwt.sign(payload, secret, (err, token) => {
+      if (err) {
+        return reject(new InternalServerError("Token generation failed"));
+      }
+      resolve(token as string);
     });
-  } catch (error) {
-    throw error;
-  }
-}
-
-export async function decodeToken(token: string): Promise<JwtPayload> {
-  if (!token) throw new InternalServerError("Token not defined");
-  try {
-    const decode = jwt.decode(token);
-    if (!decode || typeof decode === "string")
-      throw new UnauthorizedError("Token decoding failed");
-    return decode as JwtPayload;
-  } catch (error) {
-    throw error;
-  }
+  });
 }
 
 export async function validateToken(
@@ -61,18 +47,17 @@ export async function validateToken(
   secret: string,
 ): Promise<JwtPayload> {
   if (!token) throw new UnauthorizedError("Token not defined");
-  try {
-    return new Promise((resole, reject) => {
-      jwt.verify(token, secret, (err, decoded) => {
-        if (err?.name === "TokenExpiredError")
-          reject(new UnauthorizedError("Token expired"));
-        if (err) reject(new UnauthorizedError("Token validation failed"));
-        resole(decoded as JwtPayload);
-      });
+  return new Promise((resolve, reject) => {
+    jwt.verify(token, secret, (err, decoded) => {
+      if (err?.name === "TokenExpiredError") {
+        return reject(new UnauthorizedError("Token expired"));
+      }
+      if (err) {
+        return reject(new UnauthorizedError("Token validation failed"));
+      }
+      resolve(decoded as JwtPayload);
     });
-  } catch (error) {
-    throw error;
-  }
+  });
 }
 
 export async function createTokens(
@@ -80,41 +65,29 @@ export async function createTokens(
   accessTokenKey: string,
   refreshTokenKey: string,
 ) {
-  try {
-    const accessTokenBody = new JwtPayload(
-      tokenInfo.issuer,
-      tokenInfo.audience,
-      user.id,
-      accessTokenKey,
-      tokenInfo.accessTokenValidity,
-    );
-    const refreshTokenBody = new JwtPayload(
-      tokenInfo.issuer,
-      tokenInfo.audience,
-      user.id,
-      refreshTokenKey,
-      tokenInfo.refreshTokenValidity,
-    );
-    const accessToken = await encodeToken(
-      { ...accessTokenBody },
-      tokenInfo.secret,
-    );
-    const refreshToken = await encodeToken(
-      { ...refreshTokenBody },
-      tokenInfo.secret,
-    );
-    if (!accessToken || !refreshToken)
-      throw new InternalServerError("Token generation failed");
-    return { accessToken, refreshToken };
-  } catch (error) {
-    throw error;
+  const accessTokenBody = new JwtPayload(
+    tokenInfo.issuer,
+    tokenInfo.audience,
+    user.id,
+    accessTokenKey,
+    tokenInfo.accessTokenValidity,
+  );
+  const refreshTokenBody = new JwtPayload(
+    tokenInfo.issuer,
+    tokenInfo.audience,
+    user.id,
+    refreshTokenKey,
+    tokenInfo.refreshTokenValidity,
+  );
+  const [accessToken, refreshToken] = await Promise.all([
+    encodeToken({ ...accessTokenBody }, tokenInfo.secret),
+    encodeToken({ ...refreshTokenBody }, tokenInfo.secret),
+  ]);
+  if (!accessToken || !refreshToken) {
+    throw new InternalServerError("Token generation failed");
   }
+  return { accessToken, refreshToken };
 }
-
-export const getAccessToken = (authorization: string | undefined) => {
-  if (!authorization) throw new UnauthorizedError("Request not authorized");
-  return authorization;
-};
 
 export const validateTokenData = (payload: JwtPayload) => {
   if (payload.aud !== tokenInfo.audience)

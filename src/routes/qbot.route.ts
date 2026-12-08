@@ -11,7 +11,7 @@ import {
 } from "../controllers/qbot.controller.js";
 import requireAuth, { optionalAuth } from "../middleware/auth.middleware.js";
 import validateRequest, { ValidationSource } from "../helper/validator.js";
-import { throttleNetwork } from "../lib/middleware.js";
+import { throttleNetwork } from "../middleware/throttle.middleware.js";
 import { qbotConfig } from "../config/qbot.js";
 import {
   sendMessageModel,

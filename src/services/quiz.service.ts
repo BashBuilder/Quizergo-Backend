@@ -1,8 +1,37 @@
 import redisClient from "../cache/index.js";
-import eventEmitter from "../config/events.js";
 import { NotFoundError, ValidationError } from "../lib/errors.js";
 import { DbQuestionService } from "./db.question.service.js";
 import { v4 as uuidv4 } from "uuid";
+
+function shuffle<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = result[i]!;
+    result[i] = result[j]!;
+    result[j] = tmp;
+  }
+  return result;
+}
+
+function mergeAnswers(
+  existing: AnswersType[],
+  incoming: AnswersType[],
+): AnswersType[] {
+  const merged = existing.map((entry) => ({
+    subject: entry.subject,
+    answers: { ...entry.answers },
+  }));
+  for (const item of incoming) {
+    const found = merged.find((a) => a.subject === item.subject);
+    if (found) {
+      found.answers = { ...found.answers, ...item.answers };
+    } else {
+      merged.push({ subject: item.subject, answers: { ...item.answers } });
+    }
+  }
+  return merged;
+}
 
 export class QuizSessionService {
   private dbService = new DbQuestionService();
@@ -31,20 +60,24 @@ export class QuizSessionService {
       questions: Omit<DbQuestionType, "answer" | "solution">[];
     }> = [];
 
-    for (const subject of config.subjects) {
-      const res = await this.dbService.getQuestionsBySubject(
+    const fetched = await Promise.all(
+      config.subjects.map(async (subject) => {
+        const res = await this.dbService.getQuestionsBySubject(
+          subject,
+          config.questionCount,
+          config.topic,
+          config.year,
+        );
+        return { subject, questions: shuffle(res.data) };
+      }),
+    );
+
+    for (const { subject, questions } of fetched) {
+      allQuestions.push({ subject, questions });
+      sanitizedQuestions.push({
         subject,
-        config.questionCount,
-        config.topic,
-        config.year,
-      );
-      const questions = res.data;
-
-      const shuffled = [...questions].sort(() => Math.random() - 0.5);
-      const sanitized = this.sanitizeQuestions(shuffled);
-
-      allQuestions.push({ subject, questions: shuffled });
-      sanitizedQuestions.push({ subject, questions: sanitized });
+        questions: this.sanitizeQuestions(questions),
+      });
     }
 
     const sessionData = {
@@ -79,8 +112,11 @@ export class QuizSessionService {
   }
 
   async getSession(sessionId: string) {
-    const data = await redisClient.get(`session:${sessionId}`);
-    const ttl = await redisClient.ttl(`session:${sessionId}`);
+    const key = `session:${sessionId}`;
+    const [data, ttl] = await Promise.all([
+      redisClient.get(key),
+      redisClient.ttl(key),
+    ]);
     return data && ttl > 0 ? { ...JSON.parse(data), ttl } : null;
   }
 
@@ -95,32 +131,24 @@ export class QuizSessionService {
   ) {
     const session = await this.getSession(sessionId);
     if (!session) throw new NotFoundError("Session not found or expired");
-    // If user is logged in, enforce ownership
-    if (userId && session.userId && session.userId !== userId)
+    if (session.userId && session.userId !== userId)
       throw new ValidationError("Unauthorized");
     if (session.submitted)
       throw new ValidationError("Session already submitted");
 
-    const existing: AnswersType[] = session.answers ?? [];
-    for (const incoming of answers) {
-      const found = existing.find((a) => a.subject === incoming.subject);
-      if (found) {
-        found.answers = { ...found.answers, ...incoming.answers };
-      } else {
-        existing.push(incoming);
-      }
-    }
+    const { ttl, ...sessionData } = session;
+    const merged = mergeAnswers(sessionData.answers ?? [], answers);
 
-    session.answers = existing;
-    session.lastSyncedAt = Date.now();
+    sessionData.answers = merged;
+    sessionData.lastSyncedAt = Date.now();
 
     await redisClient.setEx(
       `session:${sessionId}`,
-      session.ttl,
-      JSON.stringify(session),
+      ttl,
+      JSON.stringify(sessionData),
     );
 
-    const total = existing.reduce(
+    const total = merged.reduce(
       (acc, g) => acc + Object.keys(g.answers).length,
       0,
     );
@@ -134,23 +162,14 @@ export class QuizSessionService {
   ): Promise<QuizResultReturnType> {
     const session = await this.getSession(sessionId);
     if (!session) throw new NotFoundError("Session not found or expired");
-    // If user is logged in, enforce ownership
-    if (userId && session.userId && session.userId !== userId)
+    if (session.userId && session.userId !== userId)
       throw new ValidationError("Unauthorized submission");
     if (session.submitted) throw new ValidationError("Already submitted");
 
     // Merge final answers over synced answers
-    let mergedAnswers: AnswersType[] = session.answers ?? [];
-    if (finalAnswers?.length) {
-      for (const incoming of finalAnswers) {
-        const found = mergedAnswers.find((a) => a.subject === incoming.subject);
-        if (found) {
-          found.answers = { ...found.answers, ...incoming.answers };
-        } else {
-          mergedAnswers.push(incoming);
-        }
-      }
-    }
+    const mergedAnswers: AnswersType[] = finalAnswers?.length
+      ? mergeAnswers(session.answers ?? [], finalAnswers)
+      : (session.answers ?? []);
 
     const sessionQuestions: QuizQuestionsType[] = session.questions;
 

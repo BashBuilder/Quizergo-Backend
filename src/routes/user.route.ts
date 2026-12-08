@@ -6,3 +6,6 @@ export const userRoutes: Router = Router();
 
 userRoutes.route("/me").get(requireAuth, userController.getCurrentUser);
 userRoutes.route("/history").get(requireAuth, userController.getUserHistory);
+userRoutes
+  .route("/history/:id")
+  .get(requireAuth, userController.getQuizResult);

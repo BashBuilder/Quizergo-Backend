@@ -1,121 +1,93 @@
 import bcrypt from "bcrypt";
 import redisClient from "../cache/index.js";
 import { sendOTPEmail, sendPasswordResetEmail } from "./resend.js";
-import jwt from "jsonwebtoken";
-import { randomBytes, createHash, randomInt } from "crypto";
+import { randomInt } from "crypto";
 import "dotenv/config";
-import { prisma } from "../config/prisma.js";
 import {
-  handleFunctionError,
   InternalServerError,
   TooManyRequestsError,
-  UnauthorizedError,
   ValidationError,
 } from "./errors.js";
-
-interface TokenResponse {
-  accessToken: string;
-  refreshToken: string;
-}
 
 // Default cooldown period before allowing OTP regeneration (60 seconds)
 const OTP_REGENERATION_COOLDOWN_MS = 60 * 1000;
 
-export const generateOtp = async (email: string, action: string, allowResend = false) => {
+function isOtpWithinCooldown(existingOtpData: string): boolean {
   try {
-    const key = `otp:${action}:${email}`;
-    const existingOtpData = await redisClient.get(key);
-    if (existingOtpData) {
-      // Check if existing OTP is in new JSON format with timestamp
-      let isExpired = false;
-      let hasValidTimestamp = false;
-      try {
-        const parsed = JSON.parse(existingOtpData);
-        if (typeof parsed === "object" && parsed !== null && "otp" in parsed && "createdAt" in parsed) {
-          const elapsed = Date.now() - (parsed as { createdAt: number }).createdAt;
-          isExpired = elapsed >= OTP_REGENERATION_COOLDOWN_MS;
-          hasValidTimestamp = true;
-        }
-      } catch {
-        // Legacy format (plain OTP string) - no timestamp
-      }
-      // Case 1: JSON OTP with timestamp within cooldown period
-      if (hasValidTimestamp && !isExpired) {
-        // OTP sent within last 60 seconds - reject
-        throw new TooManyRequestsError(
-          "OTP already sent. Please wait before requesting a new one.",
-        );
-      }
-      // Case 2: JSON OTP with timestamp in cooldown OR legacy format OR expired OTP
-      // For register (allowResend=false): any existing OTP means user already started verification
-      if (!allowResend) {
-        throw new TooManyRequestsError(
-          "User already has a pending verification. Please verify or wait for OTP to expire.",
-        );
-      }
-      // Case 3: allowResend=true and (expired OTP or legacy format)
-      // Delete old OTP before generating new one
-      await redisClient.del(key);
+    const parsed = JSON.parse(existingOtpData);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "otp" in parsed &&
+      "createdAt" in parsed
+    ) {
+      const elapsed = Date.now() - (parsed as { createdAt: number }).createdAt;
+      return elapsed < OTP_REGENERATION_COOLDOWN_MS;
     }
-    const otp = randomInt(100000, 1000000).toString();
-    await redisClient.set(key, JSON.stringify({ otp, createdAt: Date.now() }), {
-      EX: 7200,
-    });
-    await sendOTPEmail(email, otp);
-    return otp;
-  } catch (error) {
-    throw error;
+  } catch {
+    // Legacy format (plain OTP string) - no timestamp
   }
+  return false;
+}
+
+export const generateOtp = async (
+  email: string,
+  action: string,
+  allowResend = false,
+) => {
+  const key = `otp:${action}:${email}`;
+  const existingOtpData = await redisClient.get(key);
+  if (existingOtpData) {
+    if (isOtpWithinCooldown(existingOtpData)) {
+      throw new TooManyRequestsError(
+        "OTP already sent. Please wait before requesting a new one.",
+      );
+    }
+    if (!allowResend) {
+      throw new TooManyRequestsError(
+        "User already has a pending verification. Please verify or wait for OTP to expire.",
+      );
+    }
+    await redisClient.del(key);
+  }
+  const otp = randomInt(100000, 1000000).toString();
+  await redisClient.set(key, JSON.stringify({ otp, createdAt: Date.now() }), {
+    EX: 7200,
+  });
+  await sendOTPEmail(email, otp);
+  return otp;
 };
 
 // Password reset OTP lives under its own key so it never collides with the signup OTP.
-export const passwordResetOtpKey = (email: string) => `otp:password-reset:${email}`;
+export const passwordResetOtpKey = (email: string) =>
+  `otp:password-reset:${email}`;
 
 export const generatePasswordResetOtp = async (
   email: string,
   name: string,
   allowResend = false,
 ) => {
-  try {
-    const key = passwordResetOtpKey(email);
-    const existingOtpData = await redisClient.get(key);
-    if (existingOtpData) {
-      if (!allowResend) {
-        throw new TooManyRequestsError(
-          "Password reset OTP already sent. Please use the OTP in your email.",
-        );
-      }
-      // Check if existing OTP is in new JSON format with timestamp
-      let isExpired = false;
-      let hasValidTimestamp = false;
-      try {
-        const parsed = JSON.parse(existingOtpData);
-        if (typeof parsed === "object" && parsed !== null && "otp" in parsed && "createdAt" in parsed) {
-          const elapsed = Date.now() - (parsed as { createdAt: number }).createdAt;
-          isExpired = elapsed >= OTP_REGENERATION_COOLDOWN_MS;
-          hasValidTimestamp = true;
-        }
-      } catch {
-        // Legacy format (plain OTP string) - no timestamp
-      }
-      // If OTP within cooldown, reject
-      if (hasValidTimestamp && !isExpired) {
-        throw new TooManyRequestsError(
-          "OTP already sent. Please wait before requesting a new one.",
-        );
-      }
-      // Otherwise delete old and allow new
-      await redisClient.del(key);
+  const key = passwordResetOtpKey(email);
+  const existingOtpData = await redisClient.get(key);
+  if (existingOtpData) {
+    if (!allowResend) {
+      throw new TooManyRequestsError(
+        "Password reset OTP already sent. Please use the OTP in your email.",
+      );
     }
-    const otp = randomInt(100000, 1000000).toString();
-    await redisClient.set(key, JSON.stringify({ otp, createdAt: Date.now() }), {
-      EX: 600,
-    });
-    await sendPasswordResetEmail(email, name, otp);
-    return otp;
-  } catch (error) {
-    throw error;
+    if (isOtpWithinCooldown(existingOtpData)) {
+      throw new TooManyRequestsError(
+        "OTP already sent. Please wait before requesting a new one.",
+      );
+    }
+    await redisClient.del(key);
   }
+  const otp = randomInt(100000, 1000000).toString();
+  await redisClient.set(key, JSON.stringify({ otp, createdAt: Date.now() }), {
+    EX: 600,
+  });
+  await sendPasswordResetEmail(email, name, otp);
+  return otp;
 };
 
 export const verifyOtp = async (email: string, otp: string, action: string) => {

@@ -1,12 +1,9 @@
 import { createLogger, transports, format } from "winston";
 import { environment, logDirectory } from "../config/config.js";
 import DailyRotateFile from "winston-daily-rotate-file";
-import path from "node:path";
 import fs from "fs";
 
-let dir = logDirectory ?? "logs";
-
-if (!dir) dir = path.resolve(__dirname, "logs");
+const dir = logDirectory || "logs";
 
 if (!fs.existsSync(dir)) fs.mkdirSync(dir);
 

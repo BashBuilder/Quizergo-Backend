@@ -3,7 +3,7 @@ import validateRequest, { ValidationSource } from "../helper/validator.js";
 import { apiKeySchema } from "../models/apikey.model.js";
 import { Header } from "../utils/auth.util.js";
 import { ForbiddenError } from "../lib/errors.js";
-import { findByKey } from "../controllers/apikey.controller.js";
+import { prisma } from "../config/prisma.js";
 
 const apikeyRouter: Router = Router();
 
@@ -13,7 +13,7 @@ apikeyRouter.use(
     try {
       const key = req.headers[Header.API_KEY]?.toString();
       if (!key) throw new ForbiddenError();
-      const apiKey = await findByKey(key);
+      const apiKey = await prisma.apiKey.findUnique({ where: { key } });
       if (!apiKey) throw new ForbiddenError();
       req.apiKey = apiKey;
       next();

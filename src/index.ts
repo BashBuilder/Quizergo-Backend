@@ -1,13 +1,13 @@
 import "dotenv/config.js";
 import Logger from "./core/Logger.js";
 import app, { initializeApp, shutdown } from "./app.js";
+import { port } from "./config/config.js";
 
-const PORT = process.env.PORT || 4000;
 const startServer = async () => {
   try {
     await initializeApp();
-    app.listen(PORT, () => {
-      Logger.info(`Server is running on port ${PORT}`);
+    app.listen(port, () => {
+      Logger.info(`Server is running on port ${port}`);
     });
   } catch (error) {
     Logger.error("Error starting server", error);

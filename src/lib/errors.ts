@@ -1,5 +1,4 @@
 import { AxiosError } from "axios";
-import { NextFunction } from "express";
 import { Prisma } from "../generated/prisma/client.js";
 
 export enum ErrorCode {
@@ -147,7 +146,17 @@ export function handleFunctionError(error: unknown, context?: string): never {
   }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") {
-      throw new ConflictError("User with this email already exists");
+      const target = error.meta?.target;
+      const isEmailConflict = Array.isArray(target)
+        ? target.includes("email")
+        : typeof target === "string"
+          ? target.toLowerCase().includes("email")
+          : JSON.stringify(error.meta ?? "").toLowerCase().includes("email");
+      throw new ConflictError(
+        isEmailConflict
+          ? "User with this email already exists"
+          : "Resource already exists",
+      );
     }
     throw new ValidationError(error.message);
   }
@@ -159,18 +168,3 @@ export function handleFunctionError(error: unknown, context?: string): never {
   }
   throw new InternalServerError("Unknown error occurred");
 }
-
-export const handleApiError = (error: unknown, next: NextFunction) => {
-  if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === "P2002") {
-      return next(new ConflictError("User with this email already exists"));
-    }
-    return next(new ValidationError(error.message));
-  }
-  if (error instanceof Prisma.PrismaClientValidationError) {
-    return next(new ValidationError("Invalid data provided"));
-  }
-  if (error instanceof Error) {
-    return next(error);
-  }
-};

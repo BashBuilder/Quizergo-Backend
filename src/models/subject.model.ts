@@ -1,10 +1,5 @@
 import z from "zod";
 
-export const subjectQuerySchema = z.object({
-  name: z.string("Name must be type string").optional(),
-  question: z.coerce.number("Question must be type number").optional(),
-});
-
 export const questionQuerySchema = z.object({
   duration: z.coerce.number("Duration must be type number").optional(),
   subject: z.union([
@@ -22,3 +17,18 @@ export const subjectOnlyQuerySchema = z.object({
     z.array(z.string("Subject must be type string")),
   ]),
 });
+
+export const gradeScoreSchema = z.object({
+  subject: z.string("Subject is required").min(1, "Subject is required"),
+  answers: z
+    .record(
+      z.string("Question ID is required"),
+      z.string("Answer is required"),
+    )
+    .refine(
+      (val) => Object.keys(val).length > 0,
+      "At least one answer is required",
+    ),
+});
+
+export type GradeScoreInput = z.infer<typeof gradeScoreSchema>;

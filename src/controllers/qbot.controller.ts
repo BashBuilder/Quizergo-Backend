@@ -26,21 +26,6 @@ function loggableError(error: unknown): string {
   return error instanceof Error ? error.name : "unknown error";
 }
 
-function pagination(
-  query: Request["query"],
-  fallbackLimit: number,
-): { limit: number; offset: number } {
-  const parsedLimit = Number.parseInt(String(query.limit ?? ""), 10);
-  const parsedOffset = Number.parseInt(String(query.offset ?? ""), 10);
-
-  return {
-    limit: Number.isFinite(parsedLimit)
-      ? Math.min(Math.max(parsedLimit, 1), 100)
-      : fallbackLimit,
-    offset: Number.isFinite(parsedOffset) ? Math.max(parsedOffset, 0) : 0,
-  };
-}
-
 export const sendMessage = async (
   req: Request,
   res: Response,
@@ -168,7 +153,8 @@ export const getConversations = async (
 ) => {
   try {
     const user = req.user!;
-    const { limit, offset } = pagination(req.query, 20);
+    const limit = Number(req.query.limit ?? 20);
+    const offset = Number(req.query.offset ?? 0);
 
     const result = await qbotService.listConversations(user.id, limit, offset);
 
@@ -215,7 +201,8 @@ export const getMessageHistory = async (
   try {
     const user = req.user!;
     const { conversationId } = req.params as { conversationId: string };
-    const { limit, offset } = pagination(req.query, 50);
+    const limit = Number(req.query.limit ?? 50);
+    const offset = Number(req.query.offset ?? 0);
 
     const result = await qbotService.getMessageHistory(
       conversationId,

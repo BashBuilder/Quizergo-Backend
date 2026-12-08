@@ -12,12 +12,6 @@ declare global {
       keyStore?: KeyStore;
     }
   }
-  interface TokenPayload {
-    id: string;
-    email: string;
-    firstName?: string;
-    lastName?: string;
-  }
 }
 
 export {};

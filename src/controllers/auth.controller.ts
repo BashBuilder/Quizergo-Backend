@@ -1,26 +1,7 @@
 import { Request, Response, NextFunction } from "express";
-import { prisma } from "../config/prisma.js";
-import {
-  decryptPassword,
-  generateOtp,
-  generatePasswordResetOtp,
-  hashPassword,
-  passwordResetOtpKey,
-  verifyOtp,
-} from "../lib/utility.js";
 import eventEmitter from "../config/events.js";
-import redisClient from "../cache/index.js";
-import {
-  BadRequestError,
-  BadTokenError,
-  handleFunctionError,
-  ValidationError,
-  ErrorCode,
-} from "../lib/errors.js";
-import crypto from "node:crypto";
-import { saveUserToken } from "./keystore.controller.js";
-import { createTokens, validateToken, validateTokenData } from "../lib/jwt.js";
-import { environment, googleOAuth, tokenInfo } from "../config/config.js";
+import { handleFunctionError, ErrorCode } from "../lib/errors.js";
+import { environment, googleOAuth } from "../config/config.js";
 import {
   UserLogin,
   UserRegister,
@@ -29,20 +10,25 @@ import {
   GoogleCallbackQuery,
   GoogleExchange,
 } from "../models/auth.model.js";
-import { KeyStatus } from "../generated/prisma/enums.js";
 import {
   buildGoogleAuthUrl,
   consumeOAuthState,
-  fetchGoogleProfile,
-  findOrCreateGoogleUser,
 } from "../services/google-oauth.service.js";
+import {
+  completeGoogleOAuthCallback,
+  exchangeGoogleOAuthTicket,
+  forgotPasswordService,
+  loginUserService,
+  logoutUserService,
+  refreshTokenService,
+  registerUserService,
+  resendOtpService,
+  resetPasswordService,
+  verifyUserService,
+} from "../services/auth.service.js";
 import Logger from "../core/Logger.js";
 
 // Browser-facing OAuth flow: land the user back on the frontend, never on JSON.
-// The ticket is the only way the frontend can see the tokens: the cookies are
-// httpOnly and the access token is a bearer token, not a cookie session.
-const OAUTH_TICKET_TTL_SEC = 120;
-
 const oauthRedirectUrl = (status: "success" | "failed", ticket?: string) => {
   const url = new URL(googleOAuth.successRedirectUrl);
   url.searchParams.set("oauth", status);
@@ -50,23 +36,33 @@ const oauthRedirectUrl = (status: "success" | "failed", ticket?: string) => {
   return url.toString();
 };
 
+const authCookieBase = () => ({
+  httpOnly: true,
+  sameSite: "strict" as const,
+  secure: environment === "production",
+});
+
 const setAuthCookies = (
   res: Response,
   tokens: { accessToken: string; refreshToken: string },
 ) => {
+  const base = authCookieBase();
   res
     .cookie("accessToken", tokens.accessToken, {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: environment === "production",
+      ...base,
       maxAge: 24 * 60 * 60 * 1000,
     })
     .cookie("refreshToken", tokens.refreshToken, {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: environment === "production",
+      ...base,
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
+};
+
+const clearAuthCookies = (res: Response) => {
+  const base = authCookieBase();
+  res
+    .cookie("accessToken", "", { ...base, maxAge: 0 })
+    .cookie("refreshToken", "", { ...base, maxAge: 0 });
 };
 
 export const registerUser = async (
@@ -75,47 +71,21 @@ export const registerUser = async (
   next: NextFunction,
 ) => {
   try {
-    const { email, firstName, lastName, password } = req.body as UserRegister;
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (user) {
-      if (!user.isVerified) {
-        // Check if OTP already exists in Redis for this user
-        const existingOtp = await redisClient.get(`otp:auth:${email}`);
-        if (existingOtp) {
-          return res.status(403).json({
-            success: false,
-            message: "OTP verification pending. Please verify your email.",
-            code: ErrorCode.PENDING_OTP_VERIFICATION,
-            status: "pending_otp_verification",
-          });
-        }
-        // Generate new OTP and send it
-        await generateOtp(email, "auth");
-        return res.status(403).json({
-          success: false,
-          message: "OTP sent to your email. Please verify to complete registration.",
-          code: ErrorCode.PENDING_OTP_VERIFICATION,
-          status: "pending_otp_verification",
-        });
-      }
-      throw new ValidationError("User already exist, login to continue");
+    const result = await registerUserService(req.body as UserRegister);
+    if (result.status === "pending_otp") {
+      return res.status(403).json({
+        success: false,
+        message: result.message,
+        code: ErrorCode.PENDING_OTP_VERIFICATION,
+        status: "pending_otp_verification",
+      });
     }
-    const hashedPassword = await hashPassword(password);
-    await generateOtp(email, "auth");
-    await prisma.user.create({
-      data: {
-        email,
-        firstName,
-        lastName,
-        password: hashedPassword,
-      },
-    });
     res.status(201).json({
       message:
         "User created successfully. Otp sent to your email, verify to login",
     });
-    eventEmitter.emit("user.created", { email, firstName, lastName });
-  } catch (error: any) {
+    eventEmitter.emit("user.created", result.user);
+  } catch (error) {
     next(handleFunctionError(error));
   }
 };
@@ -126,23 +96,9 @@ export const verifyUser = async (
   next: NextFunction,
 ) => {
   try {
-    const { email, otp } = req.body as VerifyUser;
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) throw new ValidationError("User does not exist");
-    const otpRes = await verifyOtp(email, otp, "auth");
-    if (!(otpRes.status === "verified")) {
-      throw new ValidationError(otpRes.message);
-    }
-    await prisma.user.update({
-      where: { email },
-      data: { isVerified: true },
-    });
+    const user = await verifyUserService(req.body as VerifyUser);
     res.status(200).json({ message: "User verified successfully" });
-    eventEmitter.emit("user.verified", {
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-    });
+    eventEmitter.emit("user.verified", user);
   } catch (error) {
     next(handleFunctionError(error));
   }
@@ -154,72 +110,29 @@ export const loginUser = async (
   next: NextFunction,
 ) => {
   try {
-    const { email, password } = req.body as UserLogin;
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) throw new ValidationError("User does not exist");
-    if (!user.isVerified) {
-      // Check if OTP already exists in Redis for this user
-      const existingOtp = await redisClient.get(`otp:auth:${email}`);
-      if (existingOtp) {
-        // Return 403 with status for frontend to navigate to verification page
-        return res.status(403).json({
-          success: false,
-          message: "OTP verification pending. Please verify your email.",
-          code: ErrorCode.PENDING_OTP_VERIFICATION,
-          status: "pending_otp_verification",
-        });
-      }
-      // Generate new OTP and send it
-      await generateOtp(email, "auth");
+    const result = await loginUserService(req.body as UserLogin);
+    if (result.status === "pending_otp") {
       return res.status(403).json({
         success: false,
-        message: "OTP sent to your email. Please verify to complete login.",
+        message: result.message,
         code: ErrorCode.PENDING_OTP_VERIFICATION,
         status: "pending_otp_verification",
       });
     }
-    const isPasswordValid = await decryptPassword(password, user.password);
-    if (!isPasswordValid) throw new ValidationError("Invalid credentials");
-
-    const { password: userPassword, ...rest } = user;
-    const keys = await redisClient.keys(`refresh:${user.id}:*`);
-    if (keys.length > 0) {
-      await redisClient.del(keys);
-    }
-
-    const accessTokenKey = crypto.randomBytes(64).toString("hex");
-    const refreshTokenKey = crypto.randomBytes(64).toString("hex");
-
-    await saveUserToken(user, accessTokenKey, refreshTokenKey);
-    const tokens = await createTokens(user, accessTokenKey, refreshTokenKey);
-
-    res
-      .status(200)
-      .cookie("accessToken", tokens.accessToken, {
-        httpOnly: true,
-        sameSite: "strict",
-        secure: environment === "production",
-        maxAge: 24 * 60 * 60 * 1000,
-      })
-      .cookie("refreshToken", tokens.refreshToken, {
-        httpOnly: true,
-        sameSite: "strict",
-        secure: environment === "production",
-        maxAge: 30 * 24 * 60 * 60 * 1000,
-      })
-      .json({
-        message: "User logged in successfully",
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
-        user: rest,
-      });
+    setAuthCookies(res, result.tokens);
+    res.status(200).json({
+      message: "User logged in successfully",
+      accessToken: result.tokens.accessToken,
+      refreshToken: result.tokens.refreshToken,
+      user: result.user,
+    });
   } catch (error) {
     next(handleFunctionError(error));
   }
 };
 
 export const googleAuth = async (
-  req: Request,
+  _req: Request,
   res: Response,
   next: NextFunction,
 ) => {
@@ -246,31 +159,10 @@ export const googleAuthCallback = async (
       return res.redirect(302, oauthRedirectUrl("failed"));
     }
 
-    const profile = await fetchGoogleProfile(code);
-    const { user, created } = await findOrCreateGoogleUser(profile);
-
-    const keys = await redisClient.keys(`refresh:${user.id}:*`);
-    if (keys.length > 0) await redisClient.del(keys);
-
-    const accessTokenKey = crypto.randomBytes(64).toString("hex");
-    const refreshTokenKey = crypto.randomBytes(64).toString("hex");
-    await saveUserToken(user, accessTokenKey, refreshTokenKey);
-    const tokens = await createTokens(user, accessTokenKey, refreshTokenKey);
+    const { tokens, ticket, user, created } =
+      await completeGoogleOAuthCallback(code);
 
     setAuthCookies(res, tokens);
-
-    const ticket = crypto.randomBytes(32).toString("hex");
-    const { password: _password, ...publicUser } = user;
-    await redisClient.set(
-      `oauth:ticket:${ticket}`,
-      JSON.stringify({
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
-        user: publicUser,
-      }),
-      { EX: OAUTH_TICKET_TTL_SEC },
-    );
-
     res.redirect(302, oauthRedirectUrl("success", ticket));
     if (created) {
       eventEmitter.emit("user.created", {
@@ -298,17 +190,7 @@ export const googleExchange = async (
 ) => {
   try {
     const { ticket } = req.body as GoogleExchange;
-    // One use only: a replayed exchange finds nothing.
-    const stored = await redisClient.getDel(`oauth:ticket:${ticket}`);
-    if (!stored) {
-      throw new ValidationError("Sign-in link expired. Please start again.");
-    }
-
-    const session = JSON.parse(stored) as {
-      accessToken: string;
-      refreshToken: string;
-      user: unknown;
-    };
+    const session = await exchangeGoogleOAuthTicket(ticket);
 
     res.status(200).json({
       message: "User logged in successfully",
@@ -325,40 +207,27 @@ export const logoutUser = async (
   next: NextFunction,
 ) => {
   try {
-    const userId = req.user?.id;
-    await prisma.keyStore.delete({
-      where: {
-        client: userId!,
-      },
-    });
-    res
-      .status(200)
-      .cookie("accessToken", "", {
-        httpOnly: true,
-        sameSite: "strict",
-        secure: environment === "production",
-        maxAge: 0,
-      })
-      .cookie("refreshToken", "", {
-        httpOnly: true,
-        sameSite: "strict",
-        secure: environment === "production",
-        maxAge: 0,
-      })
-      .json({ message: "User logged out successfully" });
-  } catch (error: any) {
+    await logoutUserService(req.user!.id);
+    clearAuthCookies(res);
+    res.status(200).json({ message: "User logged out successfully" });
+  } catch (error) {
     next(handleFunctionError(error));
   }
 };
 
-export const getCurrentUser = async (req: Request, res: Response) => {
+export const getCurrentUser = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
   try {
     const user = req.user;
-    return res.status(200).json({ user });
-  } catch (error: any) {
-    res.status(500).json({
-      message: error?.message || "An error occurred while fetching user data",
-    });
+    if (!user) return res.status(401).json({ message: "Unauthorized" });
+
+    const { password: _password, ...publicUser } = user;
+    return res.status(200).json({ user: publicUser });
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -368,24 +237,9 @@ export const forgotPassword = async (
   next: NextFunction,
 ) => {
   try {
-    const { email } = req.body;
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      throw new BadRequestError("Email is not registered");
-    }
-    const existingOtp = await redisClient.get(passwordResetOtpKey(email));
-    if (existingOtp) {
-      return res.status(200).json({
-        message: "Password reset OTP already sent to your email",
-        status: "otp_already_sent",
-      });
-    }
-    await generatePasswordResetOtp(email, user.firstName);
-    res.status(200).json({
-      message: "Password reset code sent to your email",
-      status: "otp_sent",
-    });
-  } catch (error: any) {
+    const result = await forgotPasswordService(req.body.email);
+    res.status(200).json(result);
+  } catch (error) {
     next(error);
   }
 };
@@ -396,22 +250,9 @@ export const resetPassword = async (
   next: NextFunction,
 ) => {
   try {
-    const { email, newPassword, otp } = req.body;
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      throw new BadRequestError("Email is not registered");
-    }
-    const isOtpValid = await verifyOtp(email, otp, "password-reset");
-    if (!(isOtpValid.status === "verified")) {
-      throw new BadRequestError(isOtpValid.message);
-    }
-    const hashedPassword = await hashPassword(newPassword);
-    await prisma.user.update({
-      where: { email },
-      data: { password: hashedPassword },
-    });
+    await resetPasswordService(req.body);
     res.status(200).json({ message: "Password reset successfully" });
-  } catch (error: any) {
+  } catch (error) {
     next(error);
   }
 };
@@ -422,63 +263,14 @@ export const refreshToken = async (
   next: NextFunction,
 ) => {
   try {
-    const accessToken = req?.headers?.authorization?.split(" ")[1];
+    const accessToken = req.headers.authorization?.split(" ")[1];
     const { refreshToken: refreshTokenBody } = req.body;
+    const result = await refreshTokenService(refreshTokenBody, accessToken);
 
-    if (accessToken) {
-      try {
-        const payload = await validateToken(accessToken, tokenInfo.secret);
-        validateTokenData(payload);
+    if (result.user) req.user = result.user;
+    if (result.keyStore) req.keyStore = result.keyStore;
 
-        return res.status(200).json({
-          accessToken,
-          refreshToken: refreshTokenBody,
-        });
-      } catch {}
-    }
-
-    const payload = await validateToken(refreshTokenBody, tokenInfo.secret);
-    validateTokenData(payload);
-    const user = await prisma.user.findUnique({
-      where: { id: payload.sub },
-    });
-    if (!user) throw new BadTokenError();
-
-    const keyStore = await prisma.keyStore.findUnique({
-      where: {
-        client: payload.sub,
-        secondaryKey: payload.prm,
-        status: KeyStatus.ACTIVE,
-      },
-    });
-    if (!keyStore) throw new BadTokenError("Invalid refresh token");
-
-    // Generate new tokens
-    const accessTokenKey = crypto.randomBytes(64).toString("hex");
-    const refreshTokenKey = crypto.randomBytes(64).toString("hex");
-
-    await saveUserToken(user, accessTokenKey, refreshTokenKey);
-    const tokens = await createTokens(user, accessTokenKey, refreshTokenKey);
-
-    // Set new cookies on the same response
-    // res
-    //   .cookie("accessToken", tokens.accessToken, {
-    //     httpOnly: true,
-    //     sameSite: "strict",
-    //     secure: environment === "production",
-    //     maxAge: 24 * 60 * 60 * 1000,
-    //   })
-    //   .cookie("refreshToken", tokens.refreshToken, {
-    //     httpOnly: true,
-    //     sameSite: "strict",
-    //     secure: environment === "production",
-    //     maxAge: 30 * 24 * 60 * 60 * 1000,
-    // });
-
-    req.user = user;
-    req.keyStore = keyStore;
-
-    res.status(200).json(tokens);
+    res.status(200).json(result.tokens);
   } catch (error) {
     next(error);
   }
@@ -490,20 +282,11 @@ export const resendOtp = async (
   next: NextFunction,
 ) => {
   try {
-    const { email, purpose } = req.body as ResendOtp;
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      throw new ValidationError("User does not exist");
-    }
-    if (purpose === "reset") {
-      await generatePasswordResetOtp(email, user.firstName, true);
-    } else {
-      await generateOtp(email, "auth", true);
-    }
+    await resendOtpService(req.body as ResendOtp);
     res.status(200).json({
       message: "OTP sent to your email",
     });
-  } catch (error: any) {
+  } catch (error) {
     next(handleFunctionError(error));
   }
 };
