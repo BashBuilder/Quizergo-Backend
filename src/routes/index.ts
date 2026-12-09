@@ -5,6 +5,7 @@ import quizRoutes from "./quiz.route.js";
 import { userRoutes } from "./user.route.js";
 import { webhookRoutes } from "./webhook.route.js";
 import qbotRoutes from "./qbot.route.js";
+import appConfigRoutes from "./app-config.route.js";
 
 export const version = "api/v1";
 
@@ -15,6 +16,7 @@ export const registerRoutes = (app: Router) => {
 
   app.get("/health", (_, res) => res.send("Server is ok"));
 
+  app.use(`/${version}/app-config`, appConfigRoutes);
   app.use(`/${version}/webhook`, webhookRoutes);
   app.use(`/${version}/auth`, authRoutes);
   app.use(`/${version}/questions`, questionRoutes);
