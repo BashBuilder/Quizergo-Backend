@@ -306,6 +306,29 @@ describe("Qbot conversation API", () => {
     ).toBe(0);
   });
 
+  it("rejects new messages after the conversation context limit is reached", async () => {
+    const conversation = await createConversation();
+
+    await prisma.message.create({
+      data: {
+        conversationId: conversation.id,
+        role: "user",
+        content: "a".repeat(qbotConfig.maxContextTokens * 4),
+      },
+    });
+
+    const res = await request(app)
+      .post(`/${version}/qbot/message/non-streaming`)
+      .set("Authorization", `Bearer ${authToken}`)
+      .send({ message: "One more question", conversationId: conversation.id })
+      .expect(409);
+
+    expect(res.body.message).toContain("start a new conversation");
+    expect(
+      await prisma.message.count({ where: { conversationId: conversation.id } }),
+    ).toBe(1);
+  });
+
   it("prevents users from reading or writing another user's conversation", async () => {
     const conversation = await createConversation();
     const other = await createUserWithToken("qbot-other@example.com");

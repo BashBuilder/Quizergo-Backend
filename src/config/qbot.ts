@@ -23,6 +23,10 @@ export const qbotConfig = {
   summaryThreshold: envInt("Qbot_SUMMARY_THRESHOLD", 16),
   recentMessagesToKeep: envInt("Qbot_RECENT_MESSAGES_KEEP", 6),
 
+  // Hard budget for one conversation (~1 token per 4 characters). Large enough
+  // for a long tutoring session, small enough to keep every turn cheap.
+  maxContextTokens: envInt("Qbot_MAX_CONTEXT_TOKENS", 16_000),
+
   rateLimit: {
     maxRequests: envInt("Qbot_RATE_LIMIT_MAX", 30),
     windowSec: envInt("Qbot_RATE_LIMIT_WINDOW_SEC", 60),

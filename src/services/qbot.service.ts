@@ -2,7 +2,7 @@ import type { BaseChatModel } from "@langchain/core/language_models/chat_models"
 import { AIMessage, HumanMessage, type BaseMessage } from "@langchain/core/messages";
 import { prisma } from "../config/prisma.js";
 import { qbotConfig } from "../config/qbot.js";
-import { InternalServerError, NotFoundError } from "../lib/errors.js";
+import { InternalServerError, NotFoundError, ConflictError } from "../lib/errors.js";
 import { QbotGraph, type QbotGraphInput } from "./qbot/graph.js";
 import { getChatModel } from "./qbot/llm.js";
 import { QbotMemoryService } from "./qbot/memory.js";
@@ -117,6 +117,12 @@ function toConversation(conversation: ConversationRow): QbotConversation {
     createdAt: conversation.createdAt.toISOString(),
     updatedAt: conversation.updatedAt.toISOString(),
   };
+}
+
+// Rough token estimate: ~4 characters per token. Good enough for a hard cap
+// and avoids pulling a tokenizer into the request path.
+function estimateTokens(charCount: number): number {
+  return Math.ceil(charCount / 4);
 }
 
 export class QbotService {
@@ -422,6 +428,8 @@ export class QbotService {
           },
         });
 
+    await this.assertContextAvailable(conversation.id, content);
+
     const userMessage = await this.saveMessage(
       conversation.id,
       "user",
@@ -481,6 +489,24 @@ export class QbotService {
     ]);
 
     return toMessage(message);
+  }
+
+  private async assertContextAvailable(
+    conversationId: string,
+    content: string,
+  ): Promise<void> {
+    const [row] = await prisma.$queryRaw<Array<{ chars: bigint }>>`
+      SELECT COALESCE(SUM(LENGTH(content)), 0)::bigint AS chars
+      FROM "Message"
+      WHERE "conversationId" = ${conversationId}
+    `;
+
+    const used = estimateTokens(Number(row?.chars ?? 0));
+    if (used + estimateTokens(content.length) > qbotConfig.maxContextTokens) {
+      throw new ConflictError(
+        "This conversation has reached its context limit. Please start a new conversation.",
+      );
+    }
   }
 
   private async requireConversation(
