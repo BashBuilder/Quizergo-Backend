@@ -35,8 +35,8 @@ const guestMessageRateLimiter = throttleNetwork(
 // Send message (streaming) - open to guests
 qbotRoutes.post(
   "/message",
-  guestMessageRateLimiter,
   optionalAuth,
+  guestMessageRateLimiter,
   validateRequest(sendMessageModel, ValidationSource.BODY),
   sendMessage,
 );
@@ -44,8 +44,8 @@ qbotRoutes.post(
 // Send message (non-streaming) - open to guests
 qbotRoutes.post(
   "/message/non-streaming",
-  guestMessageRateLimiter,
   optionalAuth,
+  guestMessageRateLimiter,
   validateRequest(sendMessageModel, ValidationSource.BODY),
   sendMessageNonStreaming,
 );

@@ -52,7 +52,7 @@ afterEach(async () => {
   } catch {
     /* ignore */
   }
-  
+
   // Clean up KeyStore first (FK constraint), then User
   await prisma.keyStore.deleteMany();
   await prisma.user.deleteMany();

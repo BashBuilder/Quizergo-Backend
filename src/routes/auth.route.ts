@@ -20,6 +20,7 @@ const authRoutes: Router = Router();
 authRoutes
   .route("/register")
   .post(
+    throttleNetwork("register", 5, 3600),
     validateRequest(userRegisterSchema, ValidationSource.BODY),
     authController.registerUser,
   );

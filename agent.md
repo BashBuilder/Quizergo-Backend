@@ -240,7 +240,7 @@ Example: adding a `leaderboard` feature.
 - Files: `<feature>.route.ts`, `<feature>.controller.ts`, `<feature>.service.ts`, `<feature>.model.ts`.
 - Zod schemas: `<action><Thing>Schema` or `<thing>Model`; types: `<Action><Thing>Type`.
 - Redis keys: `<domain>:<qualifier>:<id>` e.g. `session:<id>`, `otp:auth:<email>`,
-  `questions:subject:<subject>`, `throttle:<email>:<ip>:<action>`. **Always set a TTL**
+  `questions:subject:<subject>`, `throttle:<action>:<device>:<account>`. **Always set a TTL**
   (`setEx`/`EX`) for anything that is not a permanent value.
 - Events: dot-separated lowercase `<domain>.<past-tense-verb>` (`user.verified`, `quiz.submitted`).
 - API paths: plural nouns, lowercase, kebab-case, under `/api/v1`.
@@ -282,7 +282,9 @@ Example: adding a `leaderboard` feature.
 - Authenticated resources must be scoped to `req.user.id` in the **query itself**
   (`where: { userId }`), not filtered after loading, to prevent IDOR.
 - Rate-limit sensitive or expensive endpoints with `throttleNetwork(action, limit, windowSec)`
-  or `express-rate-limit`.
+  (Redis counters, keyed by action + device + account) or
+  `express-rate-limit`. Clients can send `x-device-id`; otherwise a
+  fingerprint of user agent, locale and IP identifies the device.
 - Secrets/keys are hashed or random; compare in constant time where feasible;
   never log passwords, OTPs, tokens, or full request bodies.
 - Do not weaken helmet/CORS settings; tighten `origin` for production.
