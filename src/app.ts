@@ -8,11 +8,16 @@ import Logger from "./core/Logger.js";
 import { registerRoutes } from "./routes/index.js";
 import registerMiddleware from "./middleware/index.js";
 import { handleEnv } from "./utils/env.util.js";
+import { Sentry, isSentryEnabled } from "./instrument.js";
 
 const app: Express = express();
 
 registerMiddleware(app);
 registerRoutes(app);
+
+if (isSentryEnabled) {
+  Sentry.setupExpressErrorHandler(app);
+}
 
 app.use(errorHandler);
 export const initializeApp = async () => {
@@ -24,6 +29,9 @@ export const initializeApp = async () => {
 };
 
 export async function shutdown() {
+  if (isSentryEnabled) {
+    await Sentry.close(2000);
+  }
   await prisma.$disconnect();
   await disconnectRedis();
 }

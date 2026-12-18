@@ -76,6 +76,24 @@ const envSchema = z.object({
   Qbot_RECENT_MESSAGES_KEEP: z.coerce.number().int().nonnegative().default(6),
   Qbot_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
   Qbot_RATE_LIMIT_WINDOW_SEC: z.coerce.number().int().positive().default(60),
+
+  // Sentry error & performance monitoring (optional; disabled when unset or in test)
+  SENTRY_DSN: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.url("SENTRY_DSN must be a valid URL").optional(),
+  ),
+  SENTRY_ENVIRONMENT: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.string().trim().min(1).optional(),
+  ),
+  SENTRY_RELEASE: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.string().trim().min(1).optional(),
+  ),
+  SENTRY_TRACES_SAMPLE_RATE: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.coerce.number().min(0).max(1).optional(),
+  ),
 }).refine(
   (env) =>
     env.NODE_ENV !== "test" || Boolean(env.TEST_DB_URL && env.TEST_REDIS_URL),
