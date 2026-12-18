@@ -94,7 +94,7 @@ pnpm start          # node dist/index.js
 pnpm test           # vitest (watch), NODE_ENV=test
 pnpm test:run       # vitest --run
 pnpm seed           # creates an API key (prints raw key once)
-pnpm import:questions data/mathematics.json mathematics  # bulk-import questions (dedup by subject + exam year + question number, DB assigns UUID, mockId left NULL)
+pnpm import:questions data/mathematics.json mathematics  # bulk-import questions (dedup by subject + exam year + question number, DB assigns UUID)
 
 pnpm prisma migrate dev --name <what_changed>   # create + apply migration
 pnpm prisma generate                            # regenerate client

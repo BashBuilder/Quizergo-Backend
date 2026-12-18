@@ -1,4 +1,6 @@
 declare global {
+  type QuestionType = "objective" | "theory" | "practical";
+
   interface Option {
     a: string;
     b: string;
@@ -17,6 +19,7 @@ declare global {
     solution: string | null;
     examtype: string | null;
     examyear: string | null;
+    questionType: QuestionType;
     questionNub: number | null;
     hasPassage: number;
     category: string | null;

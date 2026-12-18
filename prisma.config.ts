@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { defineConfig } from "prisma/config";
-import { postresConnectionString } from "./src/config/config.js";
+import { postgresConnectionString } from "./src/config/config.js";
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
@@ -9,6 +9,6 @@ export default defineConfig({
     seed: "tsx prisma/seed.ts",
   },
   datasource: {
-    url: postresConnectionString,
+    url: postgresConnectionString,
   },
 });

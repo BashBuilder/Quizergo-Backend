@@ -205,7 +205,7 @@ export class QuizSessionService {
         }
 
         return {
-          questionId: q.id, // mockId
+          questionId: q.id,
           question: q.question,
           option: q.option,
           image: q.image ?? null,

@@ -12,7 +12,6 @@ vi.mock("../src/config/prisma.js", () => ({
 
 const row = {
   id: "uuid-1",
-  mockId: null,
   subject: "mathematics",
   topic: "Algebra",
   question: "1 + 1 = ?",
@@ -26,6 +25,7 @@ const row = {
   image: null,
   examType: "JAMB",
   examYear: "2026",
+  questionType: "objective",
   version: 1,
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -48,6 +48,7 @@ describe("DbQuestionService", () => {
       solution: "one plus one is two",
       examtype: "JAMB",
       examyear: "2026",
+      questionType: "objective",
       questionNub: 1,
       hasPassage: 0,
       category: "Algebra",

@@ -21,6 +21,7 @@ export function toDbQuestion(q: {
   solution: string | null;
   examType: string | null;
   examYear: string | null;
+  questionType: string;
   questionNub: number | null;
   hasPassage: boolean;
   category: string | null;
@@ -36,6 +37,10 @@ export function toDbQuestion(q: {
     solution: q.solution,
     examtype: q.examType,
     examyear: q.examYear,
+    questionType:
+      q.questionType === "theory" || q.questionType === "practical"
+        ? q.questionType
+        : "objective",
     questionNub: q.questionNub,
     hasPassage: q.hasPassage ? 1 : 0,
     category: q.category ?? q.topic,
@@ -105,6 +110,7 @@ export class DbQuestionService {
           solution: true,
           examType: true,
           examYear: true,
+          questionType: true,
           questionNub: true,
           hasPassage: true,
           category: true,

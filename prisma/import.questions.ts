@@ -4,13 +4,14 @@ import { prisma } from "../src/config/prisma.js";
 
 interface RawQuestion {
   question: string;
-  option: { a: string; b: string; c: string; d: string; e?: string };
+  option?: { a: string; b: string; c: string; d: string; e?: string };
   section?: string;
-  image?: string;
-  answer: string;
+  image?: string | null;
+  answer?: string;
   solution?: string;
   examtype?: string;
   examyear?: string;
+  questionType?: "objective" | "theory" | "practical";
   questionNub?: number;
   hasPassage?: number | boolean;
   category?: string;
@@ -40,18 +41,31 @@ function validateRawQuestion(item: unknown, index: number): RawQuestion {
     fail(`Question at index ${index} is missing "question"`);
   }
 
-  if (!q.option || typeof q.option !== "object") {
-    fail(`Question at index ${index} is missing "option"`);
+  const questionType = q.questionType ?? "objective";
+  if (
+    questionType !== "objective" &&
+    questionType !== "theory" &&
+    questionType !== "practical"
+  ) {
+    fail(
+      `Question at index ${index} has invalid "questionType" (expected "objective", "theory", or "practical")`,
+    );
   }
 
-  for (const key of ["a", "b", "c", "d"] as const) {
-    if (typeof q.option[key] !== "string") {
-      fail(`Question at index ${index} is missing option "${key}"`);
+  if (questionType === "objective") {
+    if (!q.option || typeof q.option !== "object") {
+      fail(`Question at index ${index} is missing "option"`);
     }
-  }
 
-  if (typeof q.answer !== "string" || !q.answer.trim()) {
-    fail(`Question at index ${index} is missing "answer"`);
+    for (const key of ["a", "b", "c", "d"] as const) {
+      if (typeof q.option[key] !== "string") {
+        fail(`Question at index ${index} is missing option "${key}"`);
+      }
+    }
+
+    if (typeof q.answer !== "string" || !q.answer.trim()) {
+      fail(`Question at index ${index} is missing "answer"`);
+    }
   }
 
   if (
@@ -85,17 +99,17 @@ function yearNumberKey(
 function toRecord(q: RawQuestion, subject: string) {
   return {
     // The database primary key (`id`) is intentionally omitted so Postgres
-    // generates the UUID. The source `id` is not used at all, and `mockId` is
-    // left empty (NULL) for imported questions.
+    // generates the UUID. The source `id` is not used at all.
     subject,
     topic: q.category ?? null,
     question: q.question,
-    answer: q.answer,
+    answer: q.answer ?? "",
     section: q.section ?? "",
+    questionType: q.questionType ?? "objective",
     questionNub: typeof q.questionNub === "number" ? q.questionNub : null,
     hasPassage: Boolean(q.hasPassage),
     category: q.category ?? null,
-    options: q.option,
+    options: q.option ?? {},
     solution: q.solution || null,
     image: q.image || null,
     examType: q.examtype || null,
@@ -123,8 +137,8 @@ async function main() {
     return toRecord(validated, subject);
   });
 
-  // Deduplicate on subject + exam year + question number. The source `id` and
-  // `mockId` are deliberately ignored so re-imports never create duplicates.
+  // Deduplicate on subject + exam year + question number. The source `id` is
+  // deliberately ignored so re-imports never create duplicates.
   const existing = await prisma.question.findMany({
     where: { subject },
     select: { examYear: true, questionNub: true, question: true },
